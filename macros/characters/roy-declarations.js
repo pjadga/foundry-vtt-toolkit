@@ -8,8 +8,9 @@
  * (Melee hit, Heal ally, Low HP...), and Gemini writes a fresh line for Roy "Slayer" Belmont that
  * fits it, in his voice and mannerisms. The line shows in the same window, with buttons to copy it
  * (with or without the stage direction) and paste it into chat yourself, or ask for another.
- * Targeted tokens are named. Nothing is posted, and nothing shows in Foundry's notifications: no
- * other user sees anything. Every line is kept in this browser for the Roy's History macro.
+ * Targeted tokens are named. The microphone next to Speak lets you say the moment instead (the
+ * browser's own speech recognition, Chrome and Edge). Nothing is posted, and nothing shows in
+ * Foundry's notifications: no other user sees anything. Every line is kept in this browser for the Roy's History macro.
  *
  * The Rolls page (Sword World 2.5 only) has a button for every dice roll on the character's sheet:
  * each rolls through the sheet as usual, to chat, then Gemini writes a line for how it came out.
@@ -155,6 +156,31 @@ const MOMENTS = `- In a fight: a grandiose battle cry, warning or ultimatum, new
 // Lines that quote Victor's Saga. Gemini overuses them, so a quote is only offered now and
 // then, and never when one of his last three lines quoted.
 const QUOTES = /"|Volume|Saga/;
+
+// The browser's speech recognition, for the microphone button (Chrome and Edge; Firefox has none).
+// It sends what you say to the browser maker's speech service and gives back the text.
+const SpeechRecognitionClass = globalThis.SpeechRecognition ?? globalThis.webkitSpeechRecognition ?? null;
+
+/** Spoken words added after what was already typed in the moment box. */
+function joinSpoken(typed, spoken) {
+  const before = String(typed ?? "").trimEnd();
+  const words = String(spoken ?? "").trim();
+  if (!words) return before;
+  return before ? `${before} ${words}` : words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** What went wrong with listening, in plain words. */
+function speechError(code) {
+  return {
+    "not-allowed": "The microphone is blocked for this site. Allow it from the icon at the left of the address bar, then try again.",
+    "service-not-allowed": "The microphone is blocked for this site. Allow it from the icon at the left of the address bar, then try again.",
+    "audio-capture": "No microphone was found. Plug one in or pick it in your system's sound settings.",
+    "no-speech": "Didn't hear anything. Click the microphone and speak again.",
+    network: "The browser couldn't reach its speech service. Check your connection, or type the moment.",
+    aborted: "Stopped listening.",
+    "language-not-supported": "Speech recognition doesn't support your browser's language."
+  }[code] ?? `Listening stopped (${code}).`;
+}
 
 // Victor's Saga, his grandfather Victor Belmont's sacred adventuring guide: 20 volumes of 19 chapters.
 // Every volume and chapter he quotes is kept (sagaUsed) and none is quoted again until all are used.
@@ -509,7 +535,23 @@ function rollActor() {
   return game.user.character ?? game.actors.getName(ROY) ?? null;
 }
 
-const ROLL_GROUPS = ["Combat", "Checks", "Spells & items", "Class checks"];
+const ROLL_GROUPS = ["Combat", "Checks", "Features", "Spells & items", "Class checks"];
+// Sheet items that are features with no dice (race abilities, combat feats, other features): a button
+// posts the feature's card to chat, and Roy reacts to using it.
+const FEATURE_TYPES = ["raceability", "combatability", "otherfeature"];
+// The Rolls tab's three pages and the groups on each.
+const ROLL_PAGES = [["Combat", "Checks", "Features"], ["Spells & items"], ["Class checks"]];
+
+/**
+ * The Rolls tab's pages, as ROLL_PAGES lays them out: each with its title ("Combat, Checks & Features") and
+ * its groups' rolls. Empty groups are left out, and a page with none has no page.
+ * @returns {{title: string, groups: {group: string, rolls: object[]}[]}[]}
+ */
+function rollPages(rolls, layout) {
+  return layout.map(names => names.map(group => ({ group, rolls: rolls.filter(roll => roll.group === group) })).filter(g => g.rolls.length))
+    .filter(groups => groups.length)
+    .map(groups => ({ title: groups.map(g => g.group).join(", ").replace(/, ([^,]*)$/, " & $1"), groups }));
+}
 const ABILITY_MOD = /\+(Dexterity|Agility|Strength|Vitality|Intelligence|Spirit)Mod$/;
 // What the sheet adds after an item's name: "Heavy Mace (Acc.)", "Banish (Power )".
 const ROLL_SUFFIX = /\s*\((Check|Power\s*|Acc\.)\)$/;
@@ -565,6 +607,13 @@ async function sheetRolls(actor) {
     seen.add(key);
     rolls.push({ element, label: rollLabel(label), power, roll, group });
   }
+  // Features with no dice of their own (one with dice is already a sheet roll above).
+  const rolled = new Set(rolls.map(roll => roll.label));
+  for (const item of actor.items.filter(item => FEATURE_TYPES.includes(item.type))) {
+    const label = rollLabel(item.name);
+    if (rolled.has(label)) continue;
+    rolls.push({ item, label, power: false, roll: "feature", group: "Features", feature: true });
+  }
   return rolls;
 }
 
@@ -588,7 +637,8 @@ async function rollOnSheet(actor, roll, line = null) {
   });
   const event = { currentTarget: roll.element, target: roll.element, preventDefault() {}, stopPropagation() {} };
   try {
-    await (roll.power ? actor.sheet._onPowerRoll(event) : actor.sheet._onRoll(event));
+    // A feature has no roll: the item posts its own card (name and description).
+    await (roll.feature ? roll.item.roll() : roll.power ? actor.sheet._onPowerRoll(event) : actor.sheet._onRoll(event));
     await new Promise(resolve => setTimeout(resolve, 300));
   } finally {
     Hooks.off("createChatMessage", hook);
@@ -602,6 +652,7 @@ const rollMoves = roll => ["Combat", "Spells & items"].includes(roll.group) || u
 
 /** For Put Roy's line on roll cards: the moment just before the roll, since the line comes first. */
 function rollIntent(roll, typed) {
+  if (roll.feature) return featureSituation(roll, typed, true);
   const what = roll.power ? `a damage roll for ${roll.label}` : roll.label;
   const target = targetText(null);
   const prompt = [
@@ -614,11 +665,26 @@ function rollIntent(roll, typed) {
   return { prompt, label, category: "Rolls", moves: rollMoves(roll) };
 }
 
+/** Roy using one of his sheet features (no dice): what it is and does, from its description. */
+function featureSituation(roll, typed, before) {
+  const description = String(roll.item?.system?.description ?? "").replace(/<[^>]+>/g, " ").replace(/s+/g, " ").trim().slice(0, 400);
+  const target = targetText(null);
+  const prompt = [
+    `Roy ${before ? "is about to use" : "uses"} his ${roll.label} on his Sword World 2.5 sheet${description ? `, a feature that works like this: ${description}` : ""}.`,
+    "Write what he says and does as he uses it, in the story; never mention rules, dice or numbers.",
+    target.prompt.trim(),
+    typed && `More detail from his player: ${typed}`
+  ].filter(Boolean).join(" ");
+  const label = [roll.label, target.label, typed].filter(Boolean).join(" · ");
+  return { prompt, label, category: "Rolls", moves: undefined };
+}
+
 /**
  * What a roll came to, from its chat cards: the dice and the card's result ("Critical ▶ 16"), for
  * Gemini and the window. Returns { prompt, label, category: "Rolls" }.
  */
 function rollSituation(roll, messages, typed) {
+  if (roll.feature) return featureSituation(roll, typed, false);
   const results = messages.map(message => {
     const card = document.createElement("div");
     card.innerHTML = message.content;
@@ -660,9 +726,11 @@ class RoyWindow extends foundry.applications.api.ApplicationV2 {
     // Called with the window as `this`.
     actions: {
       speak() { this.speak(null); },
+      listen() { this.toggleListening(); },
       page(event, button) { this.showPage(button.dataset.page); },
       roll(event, button) { this.rollAndSpeak(this.rolls[button.dataset.roll]); },
       refreshRolls() { this.loadRolls(); },
+      rollPage(event, button) { this.showRollPage((this.rollPage ?? 0) + Number(button.dataset.step)); },
       quick(event, button) { this.speak(QUICK_LIST[button.dataset.quick]); },
       again() { if (this.retryRoll) this.rollAndSpeak(this.retryRoll); else if (this.last) this.ask(this.last); },
       copySay() { this.copy(this.line && quoted(this.line.say)); },
@@ -701,6 +769,10 @@ class RoyWindow extends foundry.applications.api.ApplicationV2 {
         .roy-declarations .roy-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; }
         .roy-declarations fieldset legend { color: var(--roy-cat); font-weight: bold; }
         .roy-declarations button[data-action="quick"], .roy-declarations button[data-action="speak"] { border-left: 4px solid var(--roy-cat); }
+        .roy-declarations .roy-mic { width: 36px; padding: 0; justify-content: center; }
+        .roy-declarations .roy-mic i { margin: 0; }
+        .roy-declarations .roy-mic.roy-listening { color: #fff; background: #c0392b; animation: roy-pulse 1.2s ease-in-out infinite; }
+        @keyframes roy-pulse { 50% { opacity: 0.6; } }
         .roy-declarations .roy-result { border-left: 4px solid var(--roy-cat, transparent); padding-left: 8px; }
         .roy-declarations fieldset { margin: 0; }
         .roy-declarations .roy-status { padding: 6px 8px; border-radius: 4px; background: rgba(127, 127, 127, 0.15); }
@@ -716,6 +788,9 @@ class RoyWindow extends foundry.applications.api.ApplicationV2 {
         .roy-declarations .roy-tabs button { flex: 1; }
         .roy-declarations .roy-tabs button[aria-pressed="true"] { font-weight: bold; box-shadow: inset 0 -3px 0 var(--roy-cat, #888); }
         .roy-declarations button[data-action="roll"] { border-left: 4px solid ${CATEGORIES.Rolls}; display: flex; justify-content: space-between; gap: 6px; min-width: 0; }
+        .roy-declarations .roy-pager select { flex: 1; }
+        .roy-declarations .roy-pager button { width: 36px; padding: 0; justify-content: center; }
+        .roy-declarations .roy-pager button i { margin: 0; }
         .roy-declarations button[data-action="roll"] .roy-roll-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .roy-declarations button[data-action="roll"] .hint { flex: 0 0 auto; }
         .roy-declarations .roy-check { display: flex; gap: 6px; align-items: center; font-weight: bold; }
@@ -734,6 +809,7 @@ class RoyWindow extends foundry.applications.api.ApplicationV2 {
         <div class="roy-row roy-shared">
           <input type="text" name="situation" maxlength="300" value="${esc(store.get("situation") ?? "")}"
             placeholder="e.g. holding a rope bridge against an ogre while Maeve casts">
+          <button type="button" class="roy-mic" data-action="listen"${SpeechRecognitionClass ? ' title="Say the moment instead of typing it (click again to stop)"' : ' disabled title="This browser has no speech recognition: use Chrome or Edge"'}><i class="fa-solid fa-microphone"></i></button>
           <button type="button" class="roy-ask" data-action="speak" style="--roy-cat: ${CATEGORIES.Unique};" title="A typed moment is Unique"><i class="fa-solid fa-bullhorn"></i> Speak</button>
         </div>
         <div class="roy-targets roy-shared" role="status" aria-live="polite"></div>
@@ -843,8 +919,54 @@ class RoyWindow extends foundry.applications.api.ApplicationV2 {
     } else input?.focus();
   }
 
+  /**
+   * The microphone button: the browser's speech recognition writes what you say into the moment box,
+   * live, after anything already typed. It stops when you pause or click again; nothing is sent until
+   * you click Speak.
+   */
+  toggleListening() {
+    if (this.recognition) {
+      this.recognition.stop();
+      return;
+    }
+    if (!SpeechRecognitionClass) return this.status("This browser has no speech recognition: use Chrome or Edge, or type the moment.", "error");
+    const input = this.find("[name=situation]");
+    const button = this.find(".roy-mic");
+    if (!input) return;
+    const base = input.value;
+    const recognition = new SpeechRecognitionClass();
+    recognition.lang = navigator.language || "en-US";
+    recognition.interimResults = true;
+    recognition.continuous = false;
+    recognition.onresult = event => {
+      const spoken = [...event.results].map(result => result[0].transcript).join("");
+      input.value = joinSpoken(base, spoken).slice(0, Number(input.maxLength) > 0 ? input.maxLength : 300);
+    };
+    recognition.onerror = event => this.status(speechError(event.error), event.error === "aborted" ? "" : "error");
+    recognition.onend = () => {
+      this.recognition = null;
+      button?.classList.remove("roy-listening");
+      button?.setAttribute("aria-pressed", "false");
+      if (input.value.trim() !== base.trim()) this.status("Heard you. Check the moment, then click Speak.");
+      input.focus();
+    };
+    this.recognition = recognition;
+    button?.classList.add("roy-listening");
+    button?.setAttribute("aria-pressed", "true");
+    this.status("Listening… say the moment, then pause or click the microphone again.");
+    try {
+      recognition.start();
+    } catch (error) {
+      this.recognition = null;
+      button?.classList.remove("roy-listening");
+      this.status(`Couldn't start listening (${error.message}).`, "error");
+    }
+  }
+
   _onClose(options) {
     super._onClose?.(options);
+    this.recognition?.abort();
+    this.recognition = null;
     for (const [hook, id] of this.hooks ?? []) Hooks.off(hook, id);
     this.hooks = null;
     clearTimeout(this.reloadTimer);
@@ -882,17 +1004,42 @@ class RoyWindow extends foundry.applications.api.ApplicationV2 {
     } catch (error) {
       return say(`<p>Couldn't read ${esc(actor.name)}'s sheet (${esc(error.message)}).</p>`);
     }
-    const groups = ROLL_GROUPS.map(group => {
-      const buttons = this.rolls.map((roll, index) => roll.group !== group ? "" : `<button type="button" class="roy-ask" data-action="roll"
-          data-roll="${index}" title="${esc(`${roll.label} (${roll.roll})`)}"><span class="roy-roll-label">${esc(roll.label)}</span><span class="hint">${esc(roll.roll)}</span></button>`).join("");
+    this.rollPages = rollPages(this.rolls.map((roll, index) => ({ ...roll, index })), ROLL_PAGES);
+    this.rollsHeader = `<div class="roy-row"><p class="hint" style="flex: 1; margin: 0;">Rolls from ${esc(actor.name)}'s sheet.</p>
+        <button type="button" data-action="refreshRolls" title="Read the sheet again after changing it"><i class="fa-solid fa-rotate"></i> Refresh</button></div>`;
+    this.showRollPage(Number(store.get("rollsPage")) || 0);
+  }
+
+  /** Draw one page of roll buttons (see ROLL_PAGES), with buttons to the others. */
+  showRollPage(page) {
+    const box = this.find(".roy-rolls");
+    if (!box || !this.rollPages) return;
+    const pages = this.rollPages;
+    if (!pages.length) {
+      box.innerHTML = `${this.rollsHeader}<p>The sheet has no rolls to show.</p>`;
+      return this.fit();
+    }
+    const current = Math.min(Math.max(0, page), pages.length - 1);
+    this.rollPage = current;
+    store.set("rollsPage", String(current));
+    const fieldsets = pages[current].groups.map(({ group, rolls }) => {
+      const buttons = rolls.map(roll => `<button type="button" class="roy-ask" data-action="roll"
+          data-roll="${roll.index}" title="${esc(roll.feature ? `${roll.label}: post it to chat, and Roy reacts` : `${roll.label} (${roll.roll})`)}"><span class="roy-roll-label">${esc(roll.label)}</span><span class="hint">${esc(roll.feature ? "Post to chat" : roll.roll)}</span></button>`).join("");
       // Weapon and spell names are long, so those get a whole row each.
       const wide = group === "Combat" || group === "Spells & items" ? ' style="grid-template-columns: 1fr;"' : "";
-      return buttons && `<fieldset style="--roy-cat: ${CATEGORIES.Rolls};"><legend>${esc(group)}</legend><div class="roy-grid"${wide}>${buttons}</div></fieldset>`;
+      return `<fieldset style="--roy-cat: ${CATEGORIES.Rolls};"><legend>${esc(group)}</legend><div class="roy-grid"${wide}>${buttons}</div></fieldset>`;
     }).join("");
-    say(`<div class="roy-row"><p class="hint" style="flex: 1; margin: 0;">Rolls from ${esc(actor.name)}'s sheet.</p>
-        <button type="button" data-action="refreshRolls" title="Read the sheet again after changing it"><i class="fa-solid fa-rotate"></i> Refresh</button></div>
-      ${groups || "<p>The sheet has no rolls to show.</p>"}`);
+    const options = pages.map((p, i) => `<option value="${i}"${i === current ? " selected" : ""}>${esc(p.title)}</option>`).join("");
+    const pager = pages.length < 2 ? "" : `<div class="roy-row roy-pager">
+        <button type="button" data-action="rollPage" data-step="-1"${current === 0 ? " disabled" : ""} title="Previous page"><i class="fa-solid fa-chevron-left"></i></button>
+        <select name="rollPage" title="Go to a page of rolls">${options}</select>
+        <span class="hint">${current + 1} / ${pages.length}</span>
+        <button type="button" data-action="rollPage" data-step="1"${current === pages.length - 1 ? " disabled" : ""} title="Next page"><i class="fa-solid fa-chevron-right"></i></button>
+      </div>`;
+    box.innerHTML = `${this.rollsHeader}${pager}${fieldsets}`;
+    box.querySelector("[name=rollPage]")?.addEventListener("change", event => this.showRollPage(Number(event.target.value)));
     this.setBusy(this.busy);
+    this.fit();
   }
 
   /** Redraw the roll buttons soon, once a burst of sheet changes has settled. */
@@ -919,7 +1066,7 @@ class RoyWindow extends foundry.applications.api.ApplicationV2 {
       this.retryRoll = null;
     }
     this.setBusy(true);
-    this.status(`Rolling ${roll.label}…`, "busy");
+    this.status(roll.feature ? `Posting ${roll.label}…` : `Rolling ${roll.label}…`, "busy");
     let messages;
     try {
       messages = await rollOnSheet(actor, roll, line);

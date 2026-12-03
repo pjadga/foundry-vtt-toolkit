@@ -52,7 +52,13 @@ players can't see it, but it has to be entered again in another browser.
 1. Click the macro. Roy's window opens and stays open; clicking the macro again brings it to the
    front.
 2. Either describe the moment, for example *goblins ambush us on a mountain pass at night; Keira is
-   cornered*, and click **Speak** (or press Enter), or click one of the common moments:
+   cornered*, and click **Speak** (or press Enter), or click one of the common moments. To say the
+   moment instead of typing it, click the 🎤 microphone next to **Speak** and talk: your words appear
+   in the box as you speak, after anything already typed. It stops when you pause or click 🎤 again,
+   and sends nothing; check the text, then click **Speak**. The first time, the browser asks to use
+   your microphone; allow it. This uses the browser's own speech recognition (Chrome and Edge; the
+   button is greyed out in browsers without it, such as Firefox), which sends your voice to the
+   browser maker's speech service (Google for Chrome, Microsoft for Edge) to turn it into text.
 
    | Category | Colour | Moments |
    | --- | --- | --- |
@@ -141,12 +147,15 @@ a roll, it reuses the result in chat rather than rolling again.
 ## Rolls page
 
 The window has two tabs: **Moments** (everything above) and **Rolls**, for Sword World 2.5 games.
-Rolls has a button for every dice roll on your character's sheet, grouped as on the sheet:
+Rolls has a button for every dice roll on your character's sheet, grouped as on the sheet, on three
+pages: **Combat, Checks & Features**, **Spells & items** and **Class checks**. **◀** and **▶**, or the list
+between them, change page, and the window reopens on the page you last had:
 
 | Group | Rolls |
 | --- | --- |
 | **Combat** | Each equipped weapon's accuracy and damage, and Evasion |
 | **Checks** | Fortitude, Willpower, Initiative, Monster Knowledge |
+| **Features** | Race abilities, combat feats and other features with no dice, such as Sword's Grace/Change Fate or Cover I: the button posts the feature's card to chat, and Roy says a line about using it |
 | **Spells & items** | Magic power, each spell's casting check (and its damage if the spell has a power), and any item or feat with its own dice set up |
 | **Class checks** | Every class with every ability, such as Fighter + Dexterity or Priest (Dreven) + Intelligence |
 

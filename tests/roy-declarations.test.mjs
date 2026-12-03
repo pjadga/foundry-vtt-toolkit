@@ -82,3 +82,38 @@ test("nextSagaRef never repeats until all 380 are used", () => {
   }
   assert.equal(saga.nextSagaRef(used), null);
 });
+
+const extra = new Function([
+  pick(/function joinSpoken\(typed, spoken\) \{[\s\S]*?\n\}/),
+  pick(/function speechError\(code\) \{[\s\S]*?\n\}/),
+  pick(/const ROLL_PAGES = .*;/),
+  pick(/function rollPages\(rolls, layout\) \{[\s\S]*?\n\}/),
+  "return { joinSpoken, speechError, rollPages, ROLL_PAGES };"
+].join("\n"))();
+
+test("joinSpoken adds spoken words after what was typed", () => {
+  assert.equal(extra.joinSpoken("", "holding the bridge against an ogre"), "Holding the bridge against an ogre");
+  assert.equal(extra.joinSpoken("Ogre on the bridge,", " Maeve is casting "), "Ogre on the bridge, Maeve is casting");
+  assert.equal(extra.joinSpoken("Typed", ""), "Typed");
+});
+
+test("speechError explains a blocked microphone and unknown errors", () => {
+  assert.match(extra.speechError("not-allowed"), /blocked for this site/);
+  assert.match(extra.speechError("no-speech"), /Didn't hear anything/);
+  assert.equal(extra.speechError("weird"), "Listening stopped (weird).");
+});
+
+test("rollPages lays the rolls out on three pages", () => {
+  const rolls = [
+    ...Array.from({ length: 18 }, (_, i) => ({ group: "Class checks", label: `K${i}` })),
+    { group: "Combat", label: "Mace" },
+    { group: "Checks", label: "Fortitude" },
+    { group: "Features", label: "Cover I", feature: true },
+    { group: "Spells & items", label: "Banish" }
+  ];
+  const pages = extra.rollPages(rolls, extra.ROLL_PAGES);
+  assert.deepEqual(pages.map(p => `${p.title}: ${p.groups.map(g => g.rolls.length).join("+")}`), ["Combat, Checks & Features: 1+1+1", "Spells & items: 1", "Class checks: 18"]);
+  // An empty group drops out of its page's title; a page with nothing drops out.
+  assert.deepEqual(extra.rollPages([{ group: "Checks", label: "Fortitude" }], extra.ROLL_PAGES).map(p => p.title), ["Checks"]);
+  assert.deepEqual(extra.rollPages([], extra.ROLL_PAGES), []);
+});
