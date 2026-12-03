@@ -45,13 +45,16 @@ The module's version is set from the git tag when a release is published.
   quoted (Volume One to Twenty, Chapter One to Nineteen) and starts over only when all 380 are used;
   occasional quotes with the setting off follow the same rule. A Saga line names no move, so this
   setting and **Always name a move** can't both be on.
-- Roy no longer calls himself the Shield of the Village.
+- Roy no longer calls himself the Shield of the Village, and mentions his mother or father in only
+  about one line in a hundred.
 - **Roy's Declarations** has a 🎤 microphone next to **Speak**: say the moment instead of typing it,
   using the browser's speech recognition (Chrome and Edge). The words go into the box; nothing is
   sent until you click **Speak**.
 - **Roy's Declarations**' Rolls page has three pages (Combat, Checks & Features; Spells & items;
   Class checks), with ◀ ▶ and a list of pages. **Features** (race abilities, combat feats and other
   features with no dice) post their card to chat, and Roy says a line about using them.
+- **Roy's History** shows dates with the month as a word ("3 Dec 2026, 15:50"), so a day-first
+  browser's 03/12 can't be read as 12 March.
 - **Roy's History** has two tabs, **Starred** and **Lines**, instead of the *Starred only* checkbox.
 
 ### Removed

@@ -34,6 +34,12 @@ const categoryOf = entry => CATEGORIES[entry.category] ? entry.category : "Uniqu
 // Lines shown at once; search to find older ones.
 const SHOWN = 100;
 
+/**
+ * A date and time with the month as a word ("3 Dec 2026, 15:50" or "Dec 3, 2026, 3:50 PM", in the
+ * browser's own style), so a day-first or month-first browser can't make 03/12 mean the wrong day.
+ */
+const when = at => new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
 // localStorage can be blocked (private windows, site settings); there is then no history.
@@ -76,11 +82,11 @@ function exportText(entries) {
   const starred = entries.filter(entry => entry.starred).length;
   const lines = [
     `${ROY}: declarations`,
-    `Exported ${new Date().toLocaleString()} · ${entries.length} line${entries.length === 1 ? "" : "s"}${starred ? ` (${starred} starred)` : ""}`,
+    `Exported ${when(Date.now())} · ${entries.length} line${entries.length === 1 ? "" : "s"}${starred ? ` (${starred} starred)` : ""}`,
     ""
   ];
   for (const entry of entries) {
-    lines.push(`${entry.starred ? "★ " : ""}${new Date(entry.at).toLocaleString()} · ${categoryOf(entry)}${entry.label ? ` · ${entry.label}` : ""}`, withAction(entry), "");
+    lines.push(`${entry.starred ? "★ " : ""}${when(entry.at)} · ${categoryOf(entry)}${entry.label ? ` · ${entry.label}` : ""}`, withAction(entry), "");
   }
   return lines.join("\n");
 }
@@ -257,7 +263,7 @@ class RoyHistory extends foundry.applications.api.ApplicationV2 {
         : `${matches.length} of ${entries.length} ${starredTab ? "starred " : ""}lines${matches.length > shown.length ? `, newest ${shown.length} shown: search to find older ones` : ""}.`;
     list.innerHTML = shown.map(entry => {
       const open = search ? !this.searchClosed.has(entry.at) : this.expanded.has(entry.at);
-      const head = `${new Date(entry.at).toLocaleString()}${entry.label ? ` · ${entry.label}` : ""}`;
+      const head = `${when(entry.at)}${entry.label ? ` · ${entry.label}` : ""}`;
       return `<div class="roy-entry${open ? " roy-open" : ""}" data-at="${entry.at}" style="--roy-cat: ${CATEGORIES[categoryOf(entry)]};">
         <p class="hint roy-head" data-action="toggle" role="button" tabindex="0" aria-expanded="${open}" title="${esc(`${categoryOf(entry)}: ${head}`)}">
           <i class="fa-solid fa-chevron-right roy-chevron"></i>

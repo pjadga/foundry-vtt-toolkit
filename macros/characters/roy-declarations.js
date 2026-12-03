@@ -230,7 +230,7 @@ const OPENING_STYLES = [
   "start by announcing his own title",
   "start with what he is doing right now, in the first person",
   "start with a promise or a vow",
-  "start with a farm-boy saying from his childhood",
+  "start with a farm-boy saying from his village",
   "start with praise for his flail or shield",
   "start mid-thought, as if answering someone"
 ];
@@ -239,6 +239,11 @@ const OPENING_STYLES = [
 function openerOf(say) {
   return String(say ?? "").toLowerCase().replace(/[^a-z' ]+/g, " ").trim().split(/\s+/).slice(0, 2).join(" ");
 }
+
+// How often a line may mention his mother or father: rarely. Other lines are sent back if they do.
+const PARENTS_CHANCE = 0.01;
+// His parents, however a line names them (grandfather and grandmother don't count).
+const PARENTS = /\b(mother|father|mum|mom|mommy|mama|ma|pa|papa|dad|daddy|parents?|folks)\b/i;
 
 // A way to name the move, picked at random for each line so the names don't all share one shape.
 const MOVE_STYLES = [
@@ -325,6 +330,8 @@ async function geminiLine(situation, key, moves, alwaysSaga = false) {
   const restedWords = [...new Set(pastSays.slice(0, WORD_REST).flatMap(moveNames).flatMap(moveWords).filter(w => !MOVE_FILLER.has(w)))];
   const restedOpeners = [...new Set(pastSays.slice(0, OPENER_REST).map(openerOf).filter(Boolean))];
   const opening = OPENING_STYLES[Math.floor(Math.random() * OPENING_STYLES.length)];
+  // His mother and father come up only now and then.
+  const parents = Math.random() < PARENTS_CHANCE;
   const style = MOVE_STYLES[Math.floor(Math.random() * MOVE_STYLES.length)];
   // The move opens the line now and then; then it is his opening, so no separate opening style.
   const moveFirst = Math.random() < MOVE_FIRST_CHANCE;
@@ -347,6 +354,7 @@ async function geminiLine(situation, key, moves, alwaysSaga = false) {
       : moves === false ? (alwaysSaga ? "No named move in this line, even in a fight: the Saga quote takes its place." : "This isn't a combat or spell moment, so no named move or battle-cry declaration: he just speaks in character.")
       : `Shout a named move only if he attacks, defends or casts a spell here. ${moveShape}${shoutAnotherWay}`,
     `Use his mannerisms from the profile. If he names a move, invent a new name for it. These move names are already used, so never use them or a close variation: ${usedMoves.join(", ")}.`,
+    parents ? "He may mention his farming mother or father this time, if it suits." : "Don't mention his mother, father or parents in this line (his grandfather Victor is fine).",
     tired.length && `His recent lines overused these words, so don't use any of them in this line, and don't copy those lines' sentence pattern: ${tired.join(", ")}.`,
     !(moveFirst && (moves === true || moves === "always")) && `Open what he says in a fresh way this time: ${opening}.${restedOpeners.length ? ` His last lines began "${restedOpeners.join('", "')}", so don't begin with any of those.` : ""}`,
     'Return JSON: "act" is a short stage direction in present tense, third person, without his name, under 20 words; "say" is what he says aloud, 1 to 3 sentences, under 60 words, without surrounding quotation marks. Over the top but sincere. Use only facts given here or in the description of the moment; invent no new companions.'
@@ -378,6 +386,7 @@ async function geminiLine(situation, key, moves, alwaysSaga = false) {
     const found = moveNames(line.say).map(move => moveProblem(move, usedMoves, restedWords)).filter(Boolean);
     const opener = openerOf(line.say);
     if (restedOpeners.includes(opener)) found.push(`it opens with "${opener}", like one of his last lines; open it a fresh way`);
+    if (!parents && PARENTS.test(line.say)) found.push(`it mentions his ${line.say.match(PARENTS)[0].toLowerCase()}; leave his parents out of this line`);
     const cited = sagaRefs(text);
     if (cited.some(ref => ref !== sagaRef)) found.push(quoting ? `it cites another part of Victor's Saga; cite ${sagaCite} only` : "it quotes Victor's Saga; don't quote it in this line");
     else if (alwaysSaga && !cited.length) found.push(`it doesn't quote Victor's Saga; quote ${sagaCite}`);

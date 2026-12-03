@@ -127,6 +127,9 @@ as in GODLY CRIMSON STRIKE!), and never of vampires. He embodies his faith and c
 the Sacred Crusher, so any god that slips into his words becomes the Sacred Crusher: "may god strike
 you" reads "may the Sacred Crusher strike you".
 
+Roy rarely brings up his mother or father: only about one line in a hundred may mention them, and
+any other line that does is sent back (his grandfather Victor is fine).
+
 Any other longer word in two of his last four lines is asked to rest for a line. Only now and then does it let him quote his grandfather's Saga (every line, with **Quote Victor's
 Saga** on). The macro picks the volume and chapter, one he hasn't quoted yet, and sends the line back
 if it cites another; it remembers every one he has quoted, and starts over only after all 380

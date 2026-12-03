@@ -117,3 +117,9 @@ test("rollPages lays the rolls out on three pages", () => {
   assert.deepEqual(extra.rollPages([{ group: "Checks", label: "Fortitude" }], extra.ROLL_PAGES).map(p => p.title), ["Checks"]);
   assert.deepEqual(extra.rollPages([], extra.ROLL_PAGES), []);
 });
+
+test("PARENTS spots his mother and father but not his grandfather", () => {
+  const PARENTS = new Function(`${pick(/const PARENTS = .*;/)}\nreturn PARENTS;`)();
+  for (const line of ["My pa always said so!", "Mother would weep!", "My folks think this is nonsense.", "As Dad taught me"]) assert.ok(PARENTS.test(line), line);
+  for (const line of ["As Grandfather Victor recorded", "My grandmother's stew!", "The papal guard", "Mama's"]) assert.equal(PARENTS.test(line), line === "Mama's", line);
+});
