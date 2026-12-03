@@ -68,7 +68,7 @@ test("fitWithin keeps small images and scales big ones to the longer side", () =
 
 test("chatImageRequest asks a chat assistant for a wide picture of the scene", () => {
   const text = chatImageRequest("Probation Day", "A briefing floor at dusk. cinematic concept art.");
-  assert.equal(text, 'Please create an image for the scene "Probation Day" in my tabletop role-playing campaign. Make it a wide landscape picture (16:9) that I can use as the scene\'s background.\n\nA briefing floor at dusk. cinematic concept art.');
+  assert.equal(text, 'Please create an image for the scene "Probation Day" in my tabletop role-playing campaign. Make it a wide landscape picture (16:9) that I can use as the scene\'s background. Follow the time of day, weather and lighting described below even if earlier images in this chat looked different; keep only the art style consistent.\n\nA briefing floor at dusk. cinematic concept art.');
   assert.match(chatImageRequest("", "X"), /^Please create an image for a scene in my tabletop/);
 });
 

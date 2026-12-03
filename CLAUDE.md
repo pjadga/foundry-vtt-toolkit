@@ -36,7 +36,8 @@ Macros and a module for FoundryVTT v13. See `README.md` for layout and release s
 `.claude/skills/campaign-designer/` (`SKILL.md`, `systems/<id>.md`, `notebooklm.md`) designs a campaign
 for Build campaign to import: intake → rules digest → bible (`##ENTRY` draft, checked) → NotebookLM kit
 and refinement → hand-off. Work lives in `campaigns/<name>/` (git-ignored: rulebooks are copyrighted).
-`scripts/campaign-tools.mjs` (pure `extractPrompt0`, `fillPlayers`, `report`, tested; the group kit's
+`scripts/campaign-tools.mjs` (pure `extractPrompt0`, `fillPlayers`, `answerProblems` (the `verify`
+command, run on every saved NotebookLM answer), `report`, tested; the group kit's
 Prompt 0 says "a group of N players" and `prompt0 <system> <dir> <players>` fills it in) writes the notebook's Prompt 0
 from the prompt kit and runs `campaignCheck`; add a system by writing its profile and adding its kit to
 `KITS`. NotebookLM has no consumer API, so the skill drives its page with the Claude in Chrome tools;
@@ -302,7 +303,8 @@ each machine by hand.
   sheet, not as the GM; which user is in `docs/handoff.local.md`. They are not installed in the
   Cyberpunk RED worlds (cpr-test included); don't restore them there. To get an uncommitted macro
   into the page, copy it into a `qa-` folder in the server's Data folder, `fetch` it from there,
-  then remove the folder.
+  then remove the folder. Macros have no exports, so `tests/roy-declarations.test.mjs` takes the
+  helpers out of the macro source by regex and runs them with `new Function`.
 - **Rolling like a player in Cyberpunk RED:** `item.createRoll("attack" | "damage" | "skill", actor)`,
   `await roll.roll()`, set `roll.entityData = { actor: actor.id, token: token.id }` (otherwise the card
   has no speaker), then `CPRChat.RenderRollCard(roll)`. `CPRChat` comes from

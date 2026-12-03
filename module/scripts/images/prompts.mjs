@@ -111,7 +111,8 @@ export function fitWithin(width, height, max = 2560) {
 export function chatImageRequest(name, prompt) {
   const scene = String(name ?? "").trim();
   const subject = scene ? `the scene "${scene}" in my tabletop role-playing campaign` : "a scene in my tabletop role-playing campaign";
-  return `Please create an image for ${subject}. Make it a wide landscape picture (16:9) that I can use as the scene's background.\n\n${String(prompt ?? "").trim()}`;
+  // Chat tools anchor on earlier images in the conversation; each scene has its own time and weather.
+  return `Please create an image for ${subject}. Make it a wide landscape picture (16:9) that I can use as the scene's background. Follow the time of day, weather and lighting described below even if earlier images in this chat looked different; keep only the art style consistent.\n\n${String(prompt ?? "").trim()}`;
 }
 
 /**

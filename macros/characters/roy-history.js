@@ -5,7 +5,8 @@
  * Type:    script
  *
  * Every line the Roy's Declarations macro has written in this browser, newest first, in a window
- * just for you, starred ones first, each in its category's colour (filter to one with Category).
+ * just for you, on two tabs: Starred (the ones you kept) and Lines (all the others), each in its
+ * category's colour (filter to one with Category).
  * Each shows its first line (when, the moment and who); click it to open the rest.
  * Search them (every match opens), copy one (with or without the stage direction) to paste into chat
  * again, star the ones worth keeping, or delete them. Starred lines are never trimmed; the rest keep
@@ -109,6 +110,11 @@ class RoyHistory extends foundry.applications.api.ApplicationV2 {
         this.refresh();
       },
       exportAll() { this.exportAll(); },
+      showTab(event, button) {
+        this.tab = button.dataset.tab;
+        store.set("historyTab", this.tab);
+        this.refresh();
+      },
       toggle(event, head) { this.toggle(head.closest("[data-at]")); },
       remove(event, button) {
         update(Number(button.closest("[data-at]").dataset.at), () => null);
@@ -123,6 +129,8 @@ class RoyHistory extends foundry.applications.api.ApplicationV2 {
   expanded = new Set();
   searchClosed = new Set();
   lastSearch = "";
+  // "starred" or "lines" (every line not starred); remembered in this browser.
+  tab = store.get("historyTab") === "starred" ? "starred" : "lines";
 
   async _renderHTML() {
     return `<style>
@@ -147,17 +155,23 @@ class RoyHistory extends foundry.applications.api.ApplicationV2 {
         /* v12 puts a margin after a button's icon, for the text that would follow it. */
         .roy-history .roy-entry button[data-action="star"] i, .roy-history .roy-entry button[data-action="remove"] i { margin: 0; }
         .roy-history .roy-entry .roy-starred { color: #d4a017; }
+        .roy-history .roy-tabs { display: flex; gap: 4px; border-bottom: 1px solid rgba(127, 127, 127, 0.4); }
+        .roy-history .roy-tabs button { flex: 1; border-radius: 4px 4px 0 0; opacity: 0.65; }
+        .roy-history .roy-tabs button[aria-selected="true"] { opacity: 1; font-weight: bold; border-bottom: 2px solid #d4a017; }
         .roy-history .roy-status { padding: 6px 8px; border-radius: 4px; background: rgba(127, 127, 127, 0.15); }
         .roy-history .roy-status[data-kind="error"] { outline: 1px solid #c0392b; }
         .roy-history [hidden] { display: none !important; }
       </style>
+      <nav class="roy-tabs" role="tablist">
+        <button type="button" role="tab" data-action="showTab" data-tab="starred"><i class="fa-solid fa-star roy-starred"></i> Starred</button>
+        <button type="button" role="tab" data-action="showTab" data-tab="lines"><i class="fa-solid fa-scroll"></i> Lines</button>
+      </nav>
       <div class="roy-row">
         <input type="search" name="search" placeholder="Search lines, moments and names">
         <select name="category" title="Show one category">
           <option value="">All categories</option>
           ${Object.keys(CATEGORIES).map(category => `<option value="${esc(category)}">${esc(category)}</option>`).join("")}
         </select>
-        <label><input type="checkbox" name="starred"> Starred only</label>
         <button type="button" data-action="exportAll" title="Save every line as a text file"><i class="fa-solid fa-file-export"></i> Export</button>
       </div>
       <div class="roy-status" role="status" aria-live="polite" hidden></div>
@@ -176,7 +190,6 @@ class RoyHistory extends foundry.applications.api.ApplicationV2 {
       if (star) this.status(`★ ${star.by} starred a line.`);
     });
     this.find("[name=search]")?.addEventListener("input", () => this.refresh());
-    this.find("[name=starred]")?.addEventListener("change", () => this.refresh());
     this.find("[name=category]")?.addEventListener("change", () => this.refresh());
     // The first lines open and close from the keyboard too.
     this.find(".roy-list")?.addEventListener("keydown", event => {
@@ -222,17 +235,26 @@ class RoyHistory extends foundry.applications.api.ApplicationV2 {
     if (search !== this.lastSearch) this.searchClosed.clear();
     this.lastSearch = search;
     const words = search.split(/\s+/).filter(Boolean);
-    const starredOnly = this.find("[name=starred]")?.checked;
     const category = this.find("[name=category]")?.value;
-    const entries = history();
-    // Starred lines first, then the rest; each newest first, as saved.
-    const matches = entries.filter(entry => (!starredOnly || entry.starred) && (!category || categoryOf(entry) === category)
-      && words.every(word => `${categoryOf(entry)} ${entry.label} ${entry.act} ${entry.say}`.toLowerCase().includes(word)))
-      .sort((a, b) => Number(Boolean(b.starred)) - Number(Boolean(a.starred)));
+    const all = history();
+    // The tab's lines (starred, or all the others), newest first, as saved.
+    const starredTab = this.tab === "starred";
+    const entries = all.filter(entry => Boolean(entry.starred) === starredTab);
+    const starredCount = all.filter(entry => entry.starred).length;
+    for (const button of this.element.querySelectorAll(".roy-tabs [data-tab]")) {
+      const selected = button.dataset.tab === this.tab;
+      button.setAttribute("aria-selected", String(selected));
+      const count = button.dataset.tab === "starred" ? starredCount : all.length - starredCount;
+      button.lastChild.textContent = ` ${button.dataset.tab === "starred" ? "Starred" : "Lines"} (${count})`;
+    }
+    const matches = entries.filter(entry => (!category || categoryOf(entry) === category)
+      && words.every(word => `${categoryOf(entry)} ${entry.label} ${entry.act} ${entry.say}`.toLowerCase().includes(word)));
     const shown = matches.slice(0, SHOWN);
-    this.find(".roy-count").textContent = !entries.length
+    this.find(".roy-count").textContent = !all.length
       ? "No lines yet. Lines from Roy's Declarations appear here."
-      : `${matches.length} of ${entries.length} lines${matches.length > shown.length ? `, newest ${shown.length} shown: search to find older ones` : ""}.`;
+      : !entries.length
+        ? (starredTab ? "No starred lines yet. Star a line on the Lines tab to keep it here." : "Every line is starred: they're on the Starred tab.")
+        : `${matches.length} of ${entries.length} ${starredTab ? "starred " : ""}lines${matches.length > shown.length ? `, newest ${shown.length} shown: search to find older ones` : ""}.`;
     list.innerHTML = shown.map(entry => {
       const open = search ? !this.searchClosed.has(entry.at) : this.expanded.has(entry.at);
       const head = `${new Date(entry.at).toLocaleString()}${entry.label ? ` · ${entry.label}` : ""}`;

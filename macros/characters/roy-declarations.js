@@ -45,7 +45,7 @@ const PROFILE = `Roy "Slayer" Belmont, an 18-year-old human fighter and priest (
 - Looks: pink hair under a feather-trimmed cap, bright blue eyes, polished splint armor with wing motifs, a round shield, ${WEAPON}, his grandfather's silver holy medallion. A pale scar below his left collarbone from shielding village children from a wild boar when he was twelve.
 - He is an anime-style chuunibyou: he believes his right arm is possessed by a sealed power (a holy one, never demonic) that strains to break free, and he names it the Sacred Crusher, or his crushing arm, and only ever those (never "my righteous arm", "my glowing arm" or just "my arm"). He grips his right wrist with his left hand to hold it back.
 - In combat and when casting spells he shouts a newly named move in capitals (GRAND SLAM OF DESTINY!, ABYSS-SHATTERING STRIKE!, CELESTIAL METEOR CRUSH!, SACRED INTERCEPTION!), sometimes declared like an anime hero ("Taste the…" or "Feel the…" of divine judgment, "through my crushing arm…"), but not always that way. The move's name always comes at the very end of what he says, as its own exclamation ("…every wound! DIVINE MIRACLE OF THE PURE FLAME HEALING!"), never joined to the sentence with "in the", "with the" or "as I unleash". Outside a fight or a spell he speaks without a named move.
-- Chuunibyou habits: talks to his weapon like a partner; quotes his grandfather Victor Belmont's hero stories as scripture, by volume and chapter; titles himself the Shield of the Village, the Grandson of the Living Legend. Orders juice, not ale.
+- Chuunibyou habits: talks to his weapon like a partner; quotes his grandfather Victor Belmont's hero stories as scripture, by volume and chapter; titles himself the Grandson of the Living Legend. Orders juice, not ale.
 - His only weapon right now is ${WEAPON}. He has no blade, sword or other weapon, so never give him one.
 - "Slayer" is the adventurer handle he gave himself: in the heat of combat, and when addressing NPCs he doesn't trust, he calls himself Slayer rather than Roy or Roy Belmont. With friends and trustworthy folk he uses his real name.
 - His heroism is genuine: a loyal frontline protector who throws himself in front of allies. His greatest fear is failing to protect one. His farming parents think adventuring is nonsense.
@@ -156,15 +156,128 @@ const MOMENTS = `- In a fight: a grandiose battle cry, warning or ultimatum, new
 // then, and never when one of his last three lines quoted.
 const QUOTES = /"|Volume|Saga/;
 
+// Victor's Saga, his grandfather Victor Belmont's sacred adventuring guide: 20 volumes of 19 chapters.
+// Every volume and chapter he quotes is kept (sagaUsed) and none is quoted again until all are used.
+const SAGA_VOLUMES = 20;
+const SAGA_CHAPTERS = 19;
+const NUMBER_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+  "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty"];
+const numberWord = n => NUMBER_WORDS[n] ?? String(n);
+const capital = word => word[0].toUpperCase() + word.slice(1);
+
+/** Every "Volume N, Chapter M" a text cites (words or digits), as "N:M". */
+function sagaRefs(text) {
+  const number = word => (/^\d+$/.test(word) ? Number(word) : NUMBER_WORDS.indexOf(word.toLowerCase()));
+  return [...String(text ?? "").matchAll(/\bVolume\s+([A-Za-z]+|\d+)\b[\s,;:-]*(?:Chapter|Ch\.?)\s+([A-Za-z]+|\d+)\b/gi)]
+    .map(([, v, c]) => `${number(v)}:${number(c)}`)
+    .filter(ref => !ref.includes("-1"));
+}
+
+/** A volume and chapter he hasn't quoted yet, at random; null once all of them are used. */
+function nextSagaRef(used, random = Math.random) {
+  const taken = new Set(used);
+  const free = [];
+  for (let v = 1; v <= SAGA_VOLUMES; v++) for (let c = 1; c <= SAGA_CHAPTERS; c++) if (!taken.has(`${v}:${c}`)) free.push({ volume: v, chapter: c });
+  return free.length ? free[Math.floor(random() * free.length)] : null;
+}
+
 // A named move: two or more words in capitals, like GRAND SLAM OF DESTINY.
 const MOVE = /\b[A-Z][A-Z'-]+(?: [A-Z'-]+)+\b/g;
 
-async function geminiLine(situation, key, moves) {
+// How many of his past lines (from Roy's History) are searched for move names he has already used.
+const MOVE_MEMORY = 120;
+// Small words a move name can differ by without being a new move.
+const MOVE_FILLER = new Set(["OF", "THE", "A", "AN", "MY", "IN", "AND", "TO", "FOR", "BY", "WITH", "ON"]);
+
+// How often the move's name opens the line ("STAR-CRUSHING EXECUTION! Behold…") instead of ending it.
+const MOVE_FIRST_CHANCE = 0.35;
+// A word used in one of his move names rests for his next this-many lines, then may come back.
+const WORD_REST = 10;
+// The first two words of a line rest for his next this-many lines, so lines don't all open alike.
+const OPENER_REST = 10;
+// A way to open the line, picked at random for each line.
+const OPENING_STYLES = [
+  "address the enemy or person in front of him directly",
+  "start with a short command to his companions",
+  "start with a question, boastful or sincere",
+  "start with a single exclaimed word",
+  "start by announcing his own title",
+  "start with what he is doing right now, in the first person",
+  "start with a promise or a vow",
+  "start with a farm-boy saying from his childhood",
+  "start with praise for his flail or shield",
+  "start mid-thought, as if answering someone"
+];
+
+/** The first two words of what he says, to keep his lines from all opening alike. */
+function openerOf(say) {
+  return String(say ?? "").toLowerCase().replace(/[^a-z' ]+/g, " ").trim().split(/\s+/).slice(0, 2).join(" ");
+}
+
+// A way to name the move, picked at random for each line so the names don't all share one shape.
+const MOVE_STYLES = [
+  "a long, grand anime-style title, like STAR-CRUSHING EXECUTION OF ABSOLUTE RIGHTEOUSNESS",
+  "two punchy words, like HALO HAMMER or MERCY CRASH",
+  "alliteration, like PIOUS PUMMEL or SAINTLY SWING",
+  "something from his farm-boy past, like HARVEST HAMMER or PLOUGHSHARE PRAYER",
+  "a name for his flail and what it does, like BESSIE'S BLESSING",
+  "a numbered technique, like THIRD SACRED FORM",
+  "one bold image, like FALLING CHAPEL or SUNRISE BELL",
+  "a proud pun on what is happening, like SPLINTER SERMON for smashing a door",
+  "a name with a creature or animal in it, like LION'S MERCY or OX-HEART RAM",
+  "a title from his grandfather Victor's Saga, like VICTOR'S LAST STAND"
+];
+
+/** The words of a move name, hyphenated parts counted apart. */
+function moveWords(move) {
+  return move.toUpperCase().replace(/['’]S\b/g, "").split(/[\s-]+/).filter(Boolean);
+}
+
+/** The move names shouted in a text (eight letters or more, so "HOLY ART" style fragments count too). */
+function moveNames(text) {
+  return (String(text ?? "").match(MOVE) ?? []).filter(move => move.length >= 8);
+}
+
+/**
+ * Whether two move names are the same move: the same main words, or most of them (GRAND SLAM OF
+ * DESTINY and DESTINY'S GRAND SLAM, or GRAND SLAM OF DESTINY and GRAND HOLY SLAM OF DESTINY).
+ */
+function sameMove(a, b) {
+  const words = move => new Set(moveWords(move).filter(w => !MOVE_FILLER.has(w)));
+  const x = words(a);
+  const y = words(b);
+  if (!x.size || !y.size) return false;
+  const shared = [...x].filter(w => y.has(w)).length;
+  return shared / Math.min(x.size, y.size) >= 0.75 && shared >= Math.min(2, x.size, y.size);
+}
+
+/**
+ * Why a move name he just shouted won't do, or null if it's fine: he has used it before, or it uses a
+ * word that is resting (see WORD_REST), so "…OF RETRIBUTION" doesn't end move after move.
+ */
+function moveProblem(move, usedMoves, restedWords) {
+  if (usedMoves.some(used => sameMove(move, used))) return `${move} is a move he has already used`;
+  const rested = moveWords(move).filter(word => !MOVE_FILLER.has(word) && restedWords.includes(word));
+  if (rested.length) return `${move} uses ${rested.join(" and ")}, which he used in a move just now`;
+  return null;
+}
+
+async function geminiLine(situation, key, moves, alwaysSaga = false) {
   const party = Object.values(PARTY).filter(member => member.name)
     .map(member => `- ${member.name}: ${member.about}`).join("\n");
   const recent = store.json("recent", []);
-  // A quote now and then, but not when one of his last few lines quoted.
-  const quoting = Math.random() < 0.25 && !recent.slice(0, 3).some(line => QUOTES.test(line));
+  // Every line quotes Victor's Saga with Quote Victor's Saga on; otherwise a quote now and then, but
+  // not when one of his last few lines quoted. The volume and chapter are picked here, never one
+  // already quoted, and the list starts again once every one has been.
+  const quoting = alwaysSaga || (Math.random() < 0.25 && !recent.slice(0, 3).some(line => QUOTES.test(line)));
+  let sagaUsed = store.json("sagaUsed", []);
+  let saga = quoting ? nextSagaRef(sagaUsed) : null;
+  if (quoting && !saga) {
+    sagaUsed = [];
+    saga = nextSagaRef(sagaUsed);
+  }
+  const sagaRef = saga && `${saga.volume}:${saga.chapter}`;
+  const sagaCite = saga && `Volume ${capital(numberWord(saga.volume))}, Chapter ${capital(numberWord(saga.chapter))}`;
   // His "Taste the… through my…" declaration is his, but not in every line: after one, the next
   // shouts its move another way.
   const shoutAnotherWay = recent.slice(0, 2).some(line => /\b(taste|feel) the\b|\bthrough my\b/i.test(line))
@@ -176,8 +289,23 @@ async function geminiLine(situation, key, moves) {
     "through", "before", "against", "beneath", "within", "toward", "towards", "around", "behind", "across", "forward", "himself"]);
   const lineWords = recent.slice(0, 4).map(line => new Set(line.toLowerCase().match(/[a-z]{6,}/g) ?? []));
   const tired = [...new Set(lineWords.flatMap(words => [...words]))].filter(word => !keep.has(word) && lineWords.filter(words => words.has(word)).length >= 2);
-  // Move names from the profile and his recent lines, named in the prompt so they aren't reused.
-  const usedMoves = [...new Set([PROFILE, ...recent].flatMap(text => text.match(MOVE) ?? []).filter(move => move.length >= 8))];
+  // Move names from the profile, his recent lines and his history (not just the last few lines, or
+  // older names come back), named in the prompt so they aren't reused, newest first.
+  const past = store.json("history", []).slice(0, MOVE_MEMORY).map(entry => `${entry.act ?? ""} ${entry.say ?? ""}`);
+  const usedMoves = [...new Set([...recent, ...past, PROFILE].flatMap(moveNames))];
+  // A word from one of his last WORD_REST lines' move names rests now and comes back later, and so do
+  // the first two words of his last OPENER_REST lines.
+  const pastSays = store.json("history", []).map(entry => entry.say ?? "");
+  const restedWords = [...new Set(pastSays.slice(0, WORD_REST).flatMap(moveNames).flatMap(moveWords).filter(w => !MOVE_FILLER.has(w)))];
+  const restedOpeners = [...new Set(pastSays.slice(0, OPENER_REST).map(openerOf).filter(Boolean))];
+  const opening = OPENING_STYLES[Math.floor(Math.random() * OPENING_STYLES.length)];
+  const style = MOVE_STYLES[Math.floor(Math.random() * MOVE_STYLES.length)];
+  // The move opens the line now and then; then it is his opening, so no separate opening style.
+  const moveFirst = Math.random() < MOVE_FIRST_CHANCE;
+  const movePlace = moveFirst
+    ? `This time the move's name comes first: he opens the line by shouting it as its own exclamation, then says the rest ("STAR-CRUSHING EXECUTION OF ABSOLUTE RIGHTEOUSNESS! Behold the purifying wrath, tailored to smite your filth!").`
+    : `It is the very last thing he says, as its own exclamation ("…every wound! MERCY HAMMER!"), never joined to the sentence with "in the", "with the" or "as I unleash".`;
+  const moveShape = `Name the move this time as ${style}, in his own way (don't copy the example).${restedWords.length ? ` He has just used these words in move names, so rest them for now: ${restedWords.join(", ")}.` : ""} ${movePlace}`;
   const prompt = [
     "Write the one line this tabletop RPG character says or does right now, fitted to what is happening.",
     `What is happening in the game, as his player describes it: ${situation}`,
@@ -185,29 +313,57 @@ async function geminiLine(situation, key, moves) {
     PROFILE,
     party && `His party. Roy has proclaimed to the Adventurer's Guild that it is called the Slayer's Fellowship; no one agreed, but no one bothered to correct him, so he uses the name with total confidence. Apart from Keira, Roy met them only recently: he treats them as he would any friendly companions, warmly and protectively, with no special history or opinions of them.\n${party}`,
     quoting
-      ? "He may quote a volume and chapter of his grandfather Victor's Saga, his grandfather's own hero stories, if it suits."
+      ? `${alwaysSaga ? "In this line he quotes" : "He may quote, if it suits,"} Victor's Saga, his grandfather Victor Belmont's sacred adventuring guide, as scripture: a lesson from it that fits the moment, cited exactly as ${sagaCite} (for example "As Victor Belmont recorded in ${sagaCite}, …"). Cite no other volume or chapter.`
       : "Don't quote Victor's Saga or any scripture in this line.",
     recent.length && `His recent lines (say something different, with a different stage direction and new move names, in his usual way of speaking):\n${recent.map(line => `- ${line}`).join("\n")}`,
-    moves === "always" ? `In this line he shouts a newly named move in capitals, even if this isn't a fight: Always name a move is on, and his chuunibyou names everything he does, eating and resting included. The move's name is the very last thing he says, as its own exclamation ("…every wound! DIVINE MIRACLE OF THE PURE FLAME HEALING!"), never joined to the sentence with "in the", "with the" or "as I unleash".${shoutAnotherWay}`
-      : moves === true ? `This is a combat or spell moment: he shouts a newly named move in capitals, as the very last thing he says, as its own exclamation ("…every wound! DIVINE MIRACLE OF THE PURE FLAME HEALING!"), never joined to the sentence with "in the", "with the" or "as I unleash".${shoutAnotherWay}`
-      : moves === false ? "This isn't a combat or spell moment, so no named move or battle-cry declaration: he just speaks in character."
-      : `Shout a named move only if he attacks, defends or casts a spell here, as the very last thing he says, as its own exclamation ("…every wound! DIVINE MIRACLE OF THE PURE FLAME HEALING!"), never joined to the sentence with "in the", "with the" or "as I unleash".${shoutAnotherWay}`,
+    moves === "always" ? `In this line he shouts a newly named move in capitals, even if this isn't a fight: Always name a move is on, and his chuunibyou names everything he does, eating and resting included. ${moveShape}${shoutAnotherWay}`
+      : moves === true ? `This is a combat or spell moment: he shouts a newly named move in capitals. ${moveShape}${shoutAnotherWay}`
+      : moves === false ? (alwaysSaga ? "No named move in this line, even in a fight: the Saga quote takes its place." : "This isn't a combat or spell moment, so no named move or battle-cry declaration: he just speaks in character.")
+      : `Shout a named move only if he attacks, defends or casts a spell here. ${moveShape}${shoutAnotherWay}`,
     `Use his mannerisms from the profile. If he names a move, invent a new name for it. These move names are already used, so never use them or a close variation: ${usedMoves.join(", ")}.`,
     tired.length && `His recent lines overused these words, so don't use any of them in this line, and don't copy those lines' sentence pattern: ${tired.join(", ")}.`,
+    !(moveFirst && (moves === true || moves === "always")) && `Open what he says in a fresh way this time: ${opening}.${restedOpeners.length ? ` His last lines began "${restedOpeners.join('", "')}", so don't begin with any of those.` : ""}`,
     'Return JSON: "act" is a short stage direction in present tense, third person, without his name, under 20 words; "say" is what he says aloud, 1 to 3 sentences, under 60 words, without surrounding quotation marks. Over the top but sincere. Use only facts given here or in the description of the moment; invent no new companions.'
   ].filter(Boolean).join("\n\n");
 
-  // Ask twice at most: a line that makes Roy sound dark is sent back once.
+  // Ask three times at most: a line that makes Roy sound dark, whose move name is a repeat, too long
+  // or uses a resting word (see moveProblem), or that opens like one of his last lines, is sent back.
+  // A Saga quote must cite the volume and chapter picked above (and only that one); with Quote
+  // Victor's Saga on, it must quote.
+  // If every try fails on its move name, opening or quote, the last line is used anyway.
+  const accept = line => {
+    const text = `${line.act} ${line.say}`;
+    store.set("recent", JSON.stringify([text, ...recent].slice(0, 8)));
+    const cited = sagaRefs(text);
+    if (cited.length) store.set("sagaUsed", JSON.stringify([...new Set([...sagaUsed, ...cited])]));
+    return line;
+  };
   let offTone = null;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const retry = offTone ? `\n\nYour last line used "${offTone}". Rewrite it so everything about Roy is holy.` : "";
+  let problems = null;
+  let fallback = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const retry = offTone ? `\n\nYour last line used "${offTone}". Rewrite it so everything about Roy is holy.`
+      : problems ? `\n\nYour last line won't do: ${problems.join("; ")}. Write it again, fixing that.`
+      : "";
     const line = await askGemini(prompt + retry, key);
     const text = `${line.act} ${line.say}`;
     offTone = text.match(OFF_TONE)?.[0] ?? null;
     if (offTone) continue;
-    store.set("recent", JSON.stringify([text, ...recent].slice(0, 8)));
-    return line;
+    const found = moveNames(line.say).map(move => moveProblem(move, usedMoves, restedWords)).filter(Boolean);
+    const opener = openerOf(line.say);
+    if (restedOpeners.includes(opener)) found.push(`it opens with "${opener}", like one of his last lines; open it a fresh way`);
+    const cited = sagaRefs(text);
+    if (cited.some(ref => ref !== sagaRef)) found.push(quoting ? `it cites another part of Victor's Saga; cite ${sagaCite} only` : "it quotes Victor's Saga; don't quote it in this line");
+    else if (alwaysSaga && !cited.length) found.push(`it doesn't quote Victor's Saga; quote ${sagaCite}`);
+    if (alwaysSaga && moveNames(line.say).length) found.push("it shouts a named move; a Saga line has no move, so leave it out");
+    problems = found.length ? found : null;
+    if (problems) {
+      fallback = line;
+      continue;
+    }
+    return accept(line);
   }
+  if (fallback) return accept(fallback);
   throw new Error(`its lines kept calling Roy's power "${offTone}"`);
 }
 
@@ -607,7 +763,13 @@ class RoyWindow extends foundry.applications.api.ApplicationV2 {
           <fieldset><legend>Lines</legend>
             <label class="roy-check"><input type="checkbox" name="alwaysMoves"${store.get("alwaysMoves") === "true" ? " checked" : ""}> Always name a move</label>
             <p class="hint">Every line gets a shouted move in capitals, whatever the moment or roll. Off: fights,
-            spells and weapon or spell rolls do, and other moments don't.</p>
+            spells and weapon or spell rolls do, and other moments don't. Turns Quote Victor's Saga off.</p>
+            <label class="roy-check"><input type="checkbox" name="alwaysSaga"${store.get("alwaysSaga") === "true" ? " checked" : ""}> Quote Victor's Saga</label>
+            <p class="hint">Every line quotes his grandfather Victor Belmont's sacred adventuring guide, by volume
+            and chapter ("As Victor Belmont recorded in Volume Seven, Chapter Two, …"). No volume and chapter is
+            quoted twice until all ${SAGA_VOLUMES * SAGA_CHAPTERS} (Volume One to ${capital(numberWord(SAGA_VOLUMES))}, Chapter One to
+            ${capital(numberWord(SAGA_CHAPTERS))}) have been. A Saga line names no move, so this turns Always name a
+            move off. Off: he quotes it now and then.</p>
             <label class="roy-check"><input type="checkbox" name="attachToRolls"${store.get("attachToRolls") === "true" ? " checked" : ""}> Put Roy's line on roll cards</label>
             <p class="hint">On the Rolls page, Roy's line is written first, then the roll is made with the line on
             its chat card, so everyone who sees the roll (as the chat's roll mode allows) sees the line.
@@ -644,9 +806,18 @@ class RoyWindow extends foundry.applications.api.ApplicationV2 {
     this.find("[name=rollActor]")?.addEventListener("keydown", event => {
       if (event.key === "Enter") { event.preventDefault(); this.saveActor(); }
     });
-    for (const name of ["alwaysMoves", "attachToRolls"]) {
+    // Always name a move and Quote Victor's Saga can't both be on: a Saga line has no move.
+    const OTHER = { alwaysMoves: "alwaysSaga", alwaysSaga: "alwaysMoves" };
+    for (const name of ["alwaysMoves", "alwaysSaga", "attachToRolls"]) {
       this.find(`[name=${name}]`)?.addEventListener("change", event => {
         store.set(name, event.target.checked ? "true" : null);
+        const other = OTHER[name] && this.find(`[name=${OTHER[name]}]`);
+        if (event.target.checked && other?.checked) {
+          other.checked = false;
+          store.set(OTHER[name], null);
+          this.status(`Setting saved in this browser. ${name === "alwaysSaga" ? "Always name a move" : "Quote Victor's Saga"} is now off: a line either names a move or quotes the Saga.`);
+          return;
+        }
         this.status("Setting saved in this browser.");
       });
     }
@@ -865,8 +1036,10 @@ class RoyWindow extends foundry.applications.api.ApplicationV2 {
     this.setBusy(true);
     this.status(`Roy is finding his words for: ${situation.label}.${note} Gemini usually takes 5 to 20 seconds.`, "busy");
     try {
-      const moves = store.get("alwaysMoves") === "true" ? "always" : situation.moves;
-      const line = await geminiLine(situation.prompt, key, moves);
+      // A Saga line quotes his grandfather instead of naming a move.
+      const alwaysSaga = store.get("alwaysSaga") === "true";
+      const moves = alwaysSaga ? false : store.get("alwaysMoves") === "true" ? "always" : situation.moves;
+      const line = await geminiLine(situation.prompt, key, moves, alwaysSaga);
       remember(line, situation);
       this.showLine(line, situation);
       this.status("");

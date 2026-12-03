@@ -87,7 +87,20 @@ them change direction now: later stages are slower.
 3. Drive NotebookLM as in `notebooklm.md`: a new notebook named after the campaign, the rulebooks,
    `bible.entries.txt` and `rules-digest.md` as sources, Prompt 0 as the chat configuration, then each
    query in order, saving each answer under `campaigns/<name>/notebooklm/answers/NN-<query>.txt`
-   through the answer receiver. Ask for at most 9 or 10 entries per query. After the last query,
+   through the answer receiver. Ask for at most 4 entries per query: bigger answers stall ("Verifying…"
+   for minutes); stop one stalled over about 3 minutes and ask for fewer. Don't query while uploads are
+   still processing. **Verify every answer before the next query:**
+   `node scripts/campaign-tools.mjs verify <answer.txt>` flags chatter outside the entries (NotebookLM
+   once added "Let's test this in Python…" and repeated entries squashed onto one line), code fences,
+   unmatched `##ENTRY`/`##END`, repeated names and parser warnings. Trim or re-ask until it's clean.
+   **Keep the notebook's sources current** (the user's rule: NotebookLM answers from its sources, so
+   every file used to make the campaign must be in it). Upload the brief and queries at the start,
+   then each answer as soon as it's saved, as `.md` files named `<campaign>-<NN>-<part>.md` with a
+   one-line heading, kept in `campaigns/<name>/sources/notes/` (Add sources → Upload files with the
+   input hook; several files per upload), and the merged campaign at the end. Queries can then say
+   "the NPCs in my <campaign> source notes". Removing a source is a permanent delete: ask the user
+   to remove old ones. Prompt 0 has no modes: every request gets entries, so a query only says what
+   it wants. After the last query,
    merge the answers over the bible (later copies win; drop a `replaces:` equal to the entry's own
    name), unlink any core item name outside `gear:`, and run the check on the result.
    NotebookLM's own consistency query is a weak check (it said "nothing to fix"); your checks on

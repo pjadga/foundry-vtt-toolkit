@@ -1,0 +1,84 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+
+// Macros are standalone scripts with no exports: take the helpers out of the source.
+const source = fs.readFileSync(new URL("../macros/characters/roy-declarations.js", import.meta.url), "utf8");
+const pick = pattern => {
+  const match = source.match(pattern);
+  assert.ok(match, `not found in the macro: ${pattern}`);
+  return match[0];
+};
+const code = [
+  pick(/const MOVE = .*;/),
+  pick(/const MOVE_FILLER = .*;/),
+  pick(/function moveWords\(move\) \{[\s\S]*?\n\}/),
+  pick(/function moveNames\(text\) \{[\s\S]*?\n\}/),
+  pick(/function sameMove\(a, b\) \{[\s\S]*?\n\}/),
+  pick(/function moveProblem\(move, usedMoves, restedWords\) \{[\s\S]*?\n\}/),
+  pick(/function openerOf\(say\) \{[\s\S]*?\n\}/)
+].join("\n");
+const { moveNames, sameMove, moveProblem, openerOf } = new Function(`${code}\nreturn { moveNames, sameMove, moveProblem, openerOf };`)();
+
+test("moveNames finds the moves he shouts", () => {
+  assert.deepEqual(moveNames("Feel my faith! GRAND SLAM OF DESTINY! And then HOLY ART."), ["GRAND SLAM OF DESTINY", "HOLY ART"].filter(m => m.length >= 8));
+  assert.deepEqual(moveNames("No moves here."), []);
+});
+
+test("sameMove catches a reused move in other words", () => {
+  assert.ok(sameMove("GRAND SLAM OF DESTINY", "GRAND SLAM OF DESTINY"));
+  assert.ok(sameMove("GRAND SLAM OF DESTINY", "DESTINY'S GRAND SLAM"));
+  assert.ok(sameMove("GRAND SLAM OF DESTINY", "THE GRAND SLAM OF DESTINY"));
+  assert.ok(sameMove("DIVINE MIRACLE OF THE PURE FLAME", "PURE FLAME DIVINE MIRACLE"));
+  assert.ok(!sameMove("GRAND SLAM OF DESTINY", "GRAND SHIELD OF MERCY"));
+  assert.ok(!sameMove("HOLY CRUSHER STRIKE", "HOLY LIGHT BARRIER"));
+  assert.ok(!sameMove("OF THE", "OF THE"));
+});
+
+test("moveProblem sends back repeats and resting words, at any length", () => {
+  const used = ["GRAND SLAM OF DESTINY"];
+  const rested = ["ULTIMATE"];
+  assert.equal(moveProblem("HALO HAMMER", used, rested), null);
+  assert.match(moveProblem("DESTINY'S GRAND SLAM", used, rested), /already used/);
+  assert.equal(moveProblem("STAR-CRUSHING EXECUTION OF ABSOLUTE RIGHTEOUSNESS", used, rested), null);
+  assert.match(moveProblem("HAMMER OF RETRIBUTION", used, ["RETRIBUTION"]), /uses RETRIBUTION/);
+  // Small words like OF and THE never rest.
+  assert.equal(moveProblem("SHIELD OF THE DAWN", used, ["OF", "THE"]), null);
+  assert.match(moveProblem("ULTIMATE MERCY", used, rested), /uses ULTIMATE, which he used in a move just now/);
+  // Once a word has rested, it's allowed again.
+  assert.equal(moveProblem("ULTIMATE MERCY", used, []), null);
+});
+
+test("openerOf takes the first two words of what he says", () => {
+  assert.equal(openerOf("Let the pure light burn! HALO HAMMER!"), "let the");
+  assert.equal(openerOf("“Feel, the”—holy fire!"), "feel the");
+  assert.equal(openerOf(""), "");
+});
+
+const saga = new Function([
+  pick(/const SAGA_VOLUMES = .*;/),
+  pick(/const SAGA_CHAPTERS = .*;/),
+  pick(/const NUMBER_WORDS = \[[\s\S]*?\];/),
+  pick(/function sagaRefs\(text\) \{[\s\S]*?\n\}/),
+  pick(/function nextSagaRef\(used, random = Math\.random\) \{[\s\S]*?\n\}/),
+  "return { sagaRefs, nextSagaRef, SAGA_VOLUMES, SAGA_CHAPTERS };"
+].join("\n"))();
+
+test("sagaRefs reads Victor's Saga citations in words or digits", () => {
+  assert.deepEqual(saga.sagaRefs("As Victor Belmont recorded in Volume Seven, Chapter Two, the true hunter never retreats!"), ["7:2"]);
+  assert.deepEqual(saga.sagaRefs("volume 20 chapter 19, and Volume Three: Ch. Eleven"), ["20:19", "3:11"]);
+  assert.deepEqual(saga.sagaRefs("No scripture here, nor a Volume of anything."), []);
+});
+
+test("nextSagaRef never repeats until all 380 are used", () => {
+  assert.equal(saga.SAGA_VOLUMES * saga.SAGA_CHAPTERS, 380);
+  const used = [];
+  for (let i = 0; i < 380; i++) {
+    const ref = saga.nextSagaRef(used);
+    const key = `${ref.volume}:${ref.chapter}`;
+    assert.ok(!used.includes(key), `repeated ${key}`);
+    assert.ok(ref.volume >= 1 && ref.volume <= 20 && ref.chapter >= 1 && ref.chapter <= 19);
+    used.push(key);
+  }
+  assert.equal(saga.nextSagaRef(used), null);
+});

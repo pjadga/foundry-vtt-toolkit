@@ -96,17 +96,24 @@ players can't see it, but it has to be entered again in another browser.
 
 If the copy buttons don't work in your browser, select the text in the window and copy it yourself.
 
-Lines don't repeat themselves: the macro sends Gemini Roy's last eight lines and the move names
-already used, and asks for something different in his usual way of speaking. Gemini is told Roy is
+Lines don't repeat themselves: the macro sends Gemini Roy's last eight lines and every move name in
+his last 120 lines, and asks for something different in his usual way of speaking. It then checks
+the answer and sends it back (up to three tries) when the move is one he has used, even reworded
+(GRAND SLAM OF DESTINY and DESTINY'S GRAND SLAM), when the move uses a word from one of his last 10
+move names (so "…OF RETRIBUTION" doesn't end move after move; the word comes back after that), or
+when the line opens with the same two words as one of his last 10 lines. Each line also gets a
+random way to open (a question, a vow, a command to his companions…) and a random naming style for
+its move (a grand anime title, two punchy words, alliteration, his farm-boy past, a pun…). Gemini is told Roy is
 an anime-style chuunibyou whose right arm is possessed by a sealed holy power, which he only calls the
 Sacred Crusher or his crushing arm.
 
 **Named moves:** in fights and spells (the Attacking, Defending and Healing moments, and weapon and
 spell rolls) he shouts a newly named move in capitals, sometimes as his anime declaration ("Taste
 the…" or "Feel the…" of divine judgment, "through my crushing arm…", then the move), but after one
-of those the next shouts its move another way. The move's name always comes last, as its own
-exclamation ("…every wound! DIVINE MIRACLE OF THE PURE FLAME HEALING!"); a line that ends "…in the
-MOVE NAME!" or "…as I enact MOVE NAME!" is split that way. Health & Mana and Roleplay moments have no named move;
+of those the next shouts its move another way. Move names have no length limit. The move usually
+comes last, as its own exclamation ("…every wound! MERCY HAMMER!"); about one line in three opens
+with it instead ("STAR-CRUSHING EXECUTION OF ABSOLUTE RIGHTEOUSNESS! Behold…"). A line that ends
+"…in the MOVE NAME!" or "…as I enact MOVE NAME!" is split that way. Health & Mana and Roleplay moments have no named move;
 for typed moments and checks Gemini decides. **Always name a move** in Settings gives every line one.
 
 Roy keeps his faith to himself: he never speaks of a god or gods ("godly" as an adjective is fine,
@@ -114,7 +121,10 @@ as in GODLY CRIMSON STRIKE!), and never of vampires. He embodies his faith and c
 the Sacred Crusher, so any god that slips into his words becomes the Sacred Crusher: "may god strike
 you" reads "may the Sacred Crusher strike you".
 
-Any other longer word in two of his last four lines is asked to rest for a line. Only now and then does it let him quote his grandfather's Saga.
+Any other longer word in two of his last four lines is asked to rest for a line. Only now and then does it let him quote his grandfather's Saga (every line, with **Quote Victor's
+Saga** on). The macro picks the volume and chapter, one he hasn't quoted yet, and sends the line back
+if it cites another; it remembers every one he has quoted, and starts over only after all 380
+(Volume One to Twenty, Chapter One to Nineteen) are used.
 
 Roy's divine magic is celestial and holy: silver
 and moonlight laced with crimson-ruby embers, spectral silver-red spears for Banish, a veil of silver
@@ -163,7 +173,12 @@ The **Settings** tab holds:
   else Roy "Slayer" Belmont. If the named character is later renamed or deleted, the Rolls page says
   so. Roy's lines stay Roy's, whoever's sheet the rolls come from.
 - **Always name a move:** every line gets a shouted move in capitals, whatever the moment or roll,
-  even eating or resting. Off by default.
+  even eating or resting. Off by default. Turning it on turns **Quote Victor's Saga** off.
+- **Quote Victor's Saga:** every line quotes his grandfather Victor Belmont's sacred adventuring
+  guide by volume and chapter ("As Victor Belmont recorded in Volume Seven, Chapter Two, …"). No
+  volume and chapter is quoted twice until all 380 have been. A Saga line names no move, even in a
+  fight, so turning this on turns **Always name a move** off. Off by default: he quotes it now and
+  then.
 - **Put Roy's line on roll cards:** on the Rolls page, Roy's line is written first, then the roll is
   made, and the line appears on the roll's chat card under its name. Everyone who sees the roll sees
   the line, as the chat's roll mode allows, so this is the one setting that shows a line to others.
@@ -187,8 +202,9 @@ says so in the window rather than showing an off-tone line.
 ## History
 
 Every line Roy's Declarations writes is saved in your browser, with when, what it was for and its
-category. Click **Roy's History** to see them: starred lines at the top, then the rest, each newest
-first, each edged in its category's colour. Lines saved before categories existed get theirs from
+category. Click **Roy's History** to see them on two tabs: **Starred** (the lines you kept) and
+**Lines** (all the others), each newest first and edged in its category's colour. Each tab shows how
+many lines it holds, and the window remembers which tab you had open. Lines saved before categories existed get theirs from
 the moment's name the next time Roy's Declarations opens; typed ones count as Unique.
 
 Each line shows only its first line, collapsed: when it was written, the moment and who was
@@ -196,15 +212,15 @@ targeted, with a ★ if starred. Click that line (or Tab to it and press Enter) 
 direction, Roy's words and the buttons; click again to close it. Lines you open stay open while the
 window is.
 
-- **Category** shows one category's lines only (All categories shows every line).
+- **Category** shows one category's lines only on the open tab (All categories shows every line).
 - **Search** by words in the line, the moment, a name or a category (for example *heal*, *Keira* or
   *Unique*). Only the
   matches are listed, and every one opens so you can read it. Clear the search to go back to the
   collapsed list as you left it.
 - **Copy words** and **Copy with action** work as in Roy's window, for a line worth using again.
-- **★** stars a line to keep; **Starred only** shows just those.
+- **★** stars a line to keep, which moves it to the Starred tab; unstarring it moves it back.
 - **🗑** deletes a line straight away, without asking.
-- **Export** saves every line, whatever the search or **Starred only** shows, as a text file in your
+- **Export** saves every line from both tabs, whatever the search shows, as a text file in your
   browser's downloads (`roy-declarations-<date>.txt`). Each line has its date, category and moment, a ★ if
   starred, and the stage direction in asterisks as **Copy with action** gives it.
 

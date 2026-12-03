@@ -12,6 +12,12 @@ The module's version is set from the git tag when a release is published.
   Card Stacks* compendiums too), an encounter journal, and a combat encounter on the scene holding
   hidden tokens for its combatants. **Pack campaign** and cleaning a campaign include them.
   Prompt 0 (both kits) has the new types, and **Prompt 7b** asks NotebookLM for what the scenes need.
+- Prompt 0's BUILD MODE heading is now OUTPUT: with playtest mode gone, every request gets entries,
+  so queries no longer need to say which mode to answer in.
+- **Copy prompt** in the *Scene images* window tells ChatGPT to follow each scene's own time of
+  day, weather and lighting even when earlier images in the chat looked different.
+- `campaign-tools.mjs verify` checks a saved NotebookLM answer for text outside the entries,
+  squashed or repeated entries, code fences and unmatched markers.
 - **Prompt 0 has no playtest mode** any more: it only builds the campaign (and handles **campaign
   over**). It's about 2,000 characters shorter.
 
@@ -26,6 +32,21 @@ The module's version is set from the git tag when a release is published.
   the models your Gemini or OpenAI key can use. *Gemini model* is now called **Music search model**,
   which is what it's for. Each model shows a rough strength in brackets (Low, Medium, High, Extra,
   Max), read from its name.
+
+### Macros
+
+- **Roy's Declarations** stops repeating move names: it avoids every move in Roy's last 120 lines
+  (not just the last 8) and sends back a line whose move is a repeat, even reworded. A word from one
+  of his last 10 move names rests until then, and lines no longer keep opening the same way ("Let
+  the…", "Feel the…"): each gets a random opening and move-naming style. About one line in three
+  now opens with its move.
+- **Roy's Declarations** has a **Quote Victor's Saga** setting: every line quotes his grandfather's
+  sacred adventuring guide by volume and chapter. The macro picks a volume and chapter he hasn't
+  quoted (Volume One to Twenty, Chapter One to Nineteen) and starts over only when all 380 are used;
+  occasional quotes with the setting off follow the same rule. A Saga line names no move, so this
+  setting and **Always name a move** can't both be on.
+- Roy no longer calls himself the Shield of the Village.
+- **Roy's History** has two tabs, **Starred** and **Lines**, instead of the *Starred only* checkbox.
 
 ### Removed
 

@@ -2,6 +2,7 @@
 //   node scripts/campaign-tools.mjs prompt0 <system> <campaign-dir> [players]   writes notebooklm/prompt-0.txt
 //     (the group kit's "a group of N players" gets the number of players)
 //   node scripts/campaign-tools.mjs check <entries.txt> [more.txt…]   the campaign check, as Build campaign runs it
+//   node scripts/campaign-tools.mjs verify <answer.txt> [more.txt…]   problems in a saved NotebookLM answer
 import fs from "node:fs";
 import path from "node:path";
 import { parseBundle } from "../module/scripts/import/parser.mjs";
@@ -33,6 +34,35 @@ export function fillPlayers(prompt, players) {
   return Number.isInteger(n) && n > 0 ? prompt.replace(/\ba group of N players\b/g, `a group of ${n} players`) : prompt;
 }
 
+/**
+ * Problems in one saved NotebookLM answer, to catch before the next query: text outside the entries
+ * (NotebookLM sometimes adds chatter such as "Let's test this in Python…"), code fences or triple
+ * quotes, entries squashed onto one line, unmatched ##ENTRY / ##END, names given twice, and the
+ * parser's warnings. Lines that are only citation numbers are ignored.
+ * @param {string} text
+ * @returns {string[]}
+ */
+export function answerProblems(text) {
+  const problems = [];
+  const raw = String(text ?? "").replace(/\r\n/g, "\n");
+  const opens = (raw.match(/^##ENTRY\s*$/gm) ?? []).length;
+  const ends = (raw.match(/^##END\s*$/gm) ?? []).length;
+  if (opens !== ends) problems.push(`${opens} ##ENTRY lines but ${ends} ##END lines`);
+  if (/^##ENTRY[ \t]+\S/m.test(raw)) problems.push("an entry is squashed onto one line (##ENTRY followed by text on the same line)");
+  if (/^##END\S/m.test(raw)) problems.push("text right after ##END on the same line");
+  if (/```|"""/.test(raw)) problems.push("code fences or triple quotes in the answer");
+  // Anything between one entry's ##END and the next ##ENTRY.
+  const outside = raw.split(/^##ENTRY\s*$[\s\S]*?^##END\s*$/gm).join("\n").split("\n")
+    .map(l => l.trim()).filter(l => l && !/^\d+(\s*,\s*\d+)*$/.test(l));
+  if (outside.length) problems.push(`text outside the entries: "${outside[0].slice(0, 80)}"${outside.length > 1 ? ` (and ${outside.length - 1} more lines)` : ""}`);
+  const { entries, warnings } = parseBundle(raw);
+  const seen = new Map();
+  for (const e of entries) seen.set(e.name, (seen.get(e.name) ?? 0) + 1);
+  for (const [name, n] of seen) if (n > 1) problems.push(`"${name}" is given ${n} times`);
+  problems.push(...warnings);
+  return problems;
+}
+
 /** The parse warnings and campaign check for entries in the toolkit's ##ENTRY format. */
 export function report(raw) {
   const { entries, warnings } = parseBundle(raw);
@@ -56,6 +86,14 @@ function main(args) {
     fs.mkdirSync(path.dirname(out), { recursive: true });
     fs.writeFileSync(out, prompt);
     console.log(`${out}: ${prompt.length} of ${PROMPT_LIMIT} characters`);
+  } else if (command === "verify" && rest.length) {
+    let bad = 0;
+    for (const file of rest) {
+      const problems = answerProblems(fs.readFileSync(file, "utf8"));
+      console.log(`${file}: ${problems.length ? problems.join("; ") : "clean"}`);
+      if (problems.length) bad++;
+    }
+    process.exitCode = bad ? 1 : 0;
   } else if (command === "check" && rest.length) {
     const result = report(rest.map(file => fs.readFileSync(file, "utf8")).join("\n\n"));
     console.log(`${result.entries} entries: ${Object.entries(result.counts).map(([type, n]) => `${n} ${type}`).join(", ") || "none"}`);
@@ -64,7 +102,7 @@ function main(args) {
     if (!result.warnings.length && !result.issues.length) console.log("No gaps.");
     process.exitCode = result.issues.length || result.warnings.length ? 1 : 0;
   } else {
-    throw new Error("usage: prompt0 <system> <campaign-dir> | check <entries.txt…>");
+    throw new Error("usage: prompt0 <system> <campaign-dir> [players] | check <entries.txt…> | verify <answer.txt…>");
   }
 }
 

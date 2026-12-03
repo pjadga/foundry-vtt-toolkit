@@ -49,3 +49,16 @@ test("fillPlayers writes the group size into Prompt 0", () => {
   assert.equal(fillPlayers("for a group of N players that"), "for a group of N players that");
   assert.equal(fillPlayers("Nothing here", 4), "Nothing here");
 });
+
+test("answerProblems catches chatter, squashed entries, fences and repeats", async () => {
+  const { answerProblems } = await import("../scripts/campaign-tools.mjs");
+  const entry = n => `##ENTRY\ntype: journal\nname: ${n}\ntags: x\n##BODY\nText.\n##END`;
+  assert.deepEqual(answerProblems(`${entry("A")}\n\n12\n\n${entry("B")}\n`), []);
+  const messy = `${entry("A")}\nLet's test this in Python using write_to_file.\n\`\`\`text\n##ENTRY type: npc name: A tags: x\n${entry("A")}"""`;
+  const problems = answerProblems(messy);
+  assert.ok(problems.some(p => /squashed/.test(p)), "squashed");
+  assert.ok(problems.some(p => /code fences or triple quotes/.test(p)), "fences");
+  assert.ok(problems.some(p => /text outside the entries: "Let's test this in Python/.test(p)), "chatter");
+  assert.ok(problems.some(p => /"A" is given|Duplicate journal "A"/.test(p)), "repeat");
+  assert.ok(answerProblems("##ENTRY\ntype: journal\nname: C\n##BODY\nx").some(p => /1 ##ENTRY lines but 0 ##END/.test(p)));
+});
