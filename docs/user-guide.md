@@ -22,6 +22,7 @@ Release notes are in [../CHANGELOG.md](../CHANGELOG.md).
   - [Campaign check](#campaign-check)
   - [Scene images](#scene-images)
   - [Scenes and scene setup](#scenes-and-scene-setup)
+  - [Auto walls](#auto-walls)
   - [YouTube playlists](#youtube-playlists)
   - [GM Assistant](#gm-assistant)
   - [Sources for the GM Assistant](#sources-for-the-gm-assistant)
@@ -269,6 +270,35 @@ Each scene is also set up for play:
 
 Building again updates what the toolkit placed and leaves your own tokens alone. An existing scene
 is updated in place only when it's being replaced, so its walls, lights and drawings survive.
+
+### Auto walls
+
+Adds walls and lights to a battle map in a few clicks. View the scene, then choose **Auto walls**
+from the Scenes tab's **Toolkit** menu, or click the wand among the wall tools on the left.
+
+The window shows the scene's background image with the walls it found in red and the lights in
+yellow. Change a setting and the preview updates:
+
+| Setting | What it does |
+| --- | --- |
+| Find walls by | **Edges** finds outlines anywhere. **Wall colour** keeps only one colour: pick it, or click a wall on the map. Use it for maps with plain dark or stone-coloured walls. |
+| Sensitivity, Smoothing | Edges only. Raise sensitivity for faint outlines; raise smoothing when the floor's texture is picked up. |
+| Colour range | Wall colour only: how far from the colour still counts. |
+| Close gaps | Joins small breaks, so one wall isn't cut into pieces. |
+| Smallest piece | Rubble, furniture and specks smaller than this get no walls. |
+| Straightness | Higher gives fewer, straighter walls. |
+| Shortest wall | Leaves out very short wall segments. |
+| Lights, Brightness | Small bright spots (torches, lamps, braziers) become lights; raise brightness if pale floor is picked up. |
+
+Click **Apply** to add them: normal walls, and lights with a gentle torch flicker in the spot's own
+colour (bright for 2 grid squares, dim for 4). The settings are kept with the scene. Running Auto
+walls again replaces only the walls and lights it made; walls and lights you drew yourself are
+never touched. **Remove auto walls** deletes the ones it made.
+
+It's a first pass: draw the doors yourself, and check for walls across doorways or missing at
+faint edges. Clean maps with clear, dark walls work best. Auto walls follows the approach of
+ThreeHats' [Auto-Wall](https://github.com/ThreeHats/auto-wall) desktop app, rewritten to run in
+the browser.
 
 ### YouTube playlists
 
@@ -556,6 +586,8 @@ The image folder, sources folder and *search the sources* choice are remembered 
 | A link shows as bold text instead of a link | Nothing has that exact name yet. A later build that adds it links it. Otherwise, fix the spelling so both entries match. |
 | A scene wasn't created ("no image") | No image matched the entry's name, generation was off, or you unticked it. Add an image named after the entry, or set an `image:` line, and build again. |
 | "Free limit reached" or images failing on Pollinations | Pollinations' free tier makes one image every 45 seconds per internet connection. The toolkit waits and retries; if images still fail, click **Regenerate** later. Other Pollinations use on the same network counts too. |
+| Auto walls says the scene "has no background image" or "couldn't read the background image" | Auto walls reads the scene's **Background Image** (Scene configuration, Basics). Set one, or check the file still exists. An image on another website may refuse to be read: copy it into your Data folder. |
+| Auto walls finds far too many walls | The settings are tracing the floor's texture. Raise **Smoothing** or **Smallest piece**, lower **Sensitivity**, or switch to **Wall colour**. |
 | "Could not read the scene image folder" | The folder doesn't exist. Pick another, or leave the field empty for the default. |
 | An NPC is missing some gear | The gear's name doesn't match the system's compendium. The NPC's GM notes list "gear not in the compendium". Use the rulebook name, or add the item as an `item` entry. |
 | No YouTube results, or "quota" errors | Check the YouTube key (in settings, YouTube Data API v3 enabled). The free quota is 10,000 units a day and resets daily. Auto-pick stops cleanly when it runs out. |
@@ -614,6 +646,15 @@ starting `foundry-vtt-toolkit |`.
 - Gemini images need billing on the API key: free-tier keys get no image quota (October 2026).
 - A picture the GM Assistant draws stays only in the window until you save or use it. A reload or
   **New chat** discards it.
+
+**Auto walls:**
+
+- Doors and windows aren't found; draw them yourself.
+- Painted and AI-generated maps have soft edges and textured floors, so expect to tune the sliders
+  and tidy up. Walls follow both sides of a thick wall.
+- It reads the scene's background image only, at up to 1024 pixels on its longer side, so a very
+  large map's walls can sit a few canvas pixels off. Tiles drawn over the map aren't read.
+- More than 4,000 walls can't be applied: that means the settings are tracing the map's texture.
 
 **YouTube:**
 
@@ -681,3 +722,4 @@ doesn't use your data this way. Enabling billing on your Gemini key switches it 
 | `youtube.pick(playlist)`, `youtube.choose()`, `youtube.autoPick(playlists)` | The YouTube picker, and auto-picking |
 | `assistant.open()`, `assistant.ask(question)` | The GM Assistant |
 | `assistant.sources()`, `assistant.syncSources()` | The Sources dialog, and syncing |
+| `walls.open(scene)` | Auto walls for a scene (the viewed one by default) |

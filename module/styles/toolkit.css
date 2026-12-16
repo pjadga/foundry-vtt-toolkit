@@ -495,3 +495,58 @@
 .fvtk-service-settings .form-footer button {
   width: 100%;
 }
+
+/* Auto walls */
+.fvtk-auto-walls .window-content {
+  padding: 0;
+}
+.fvtk-aw-body {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+}
+.fvtk-aw-stage {
+  flex: 1;
+  min-width: 0;
+  background: #111;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: auto;
+}
+.fvtk-aw-stage canvas {
+  max-width: 100%;
+  max-height: 100%;
+  border: none;
+}
+.fvtk-aw-controls {
+  flex: 0 0 290px;
+  overflow-y: auto;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.fvtk-aw-row {
+  display: grid;
+  grid-template-columns: 105px 1fr 32px;
+  align-items: center;
+  gap: 6px;
+  margin: 3px 0;
+}
+.fvtk-aw-row select,
+.fvtk-aw-row input[type="color"] {
+  grid-column: 2 / 4;
+}
+.fvtk-aw-row output {
+  text-align: right;
+  font-size: 0.85em;
+}
+.fvtk-aw-count.fvtk-aw-warn {
+  color: #ff6b6b;
+}
+.fvtk-aw-controls footer {
+  margin-top: auto;
+  display: flex;
+  gap: 6px;
+}

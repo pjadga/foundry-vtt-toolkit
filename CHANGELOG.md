@@ -21,6 +21,16 @@ The module's version is set from the git tag when a release is published.
 - **Prompt 0 has no playtest mode** any more: it only builds the campaign (and handles **campaign
   over**). It's about 2,000 characters shorter.
 
+### Scenes
+
+- **Auto walls** (Scenes tab's **Toolkit** menu, and a button among the wall tools) finds the walls
+  and lights in the viewed scene's background image and shows them over the map. Sliders tune it:
+  find walls by edges or by a wall colour (click a wall to pick it), sensitivity, smoothing, close
+  gaps, smallest piece, straightness, shortest wall, and light brightness. **Apply** adds them as
+  walls and torch-like lights; running it again replaces only the walls and lights it made, and
+  **Remove auto walls** takes them away. Doors aren't found. Based on ThreeHats' Auto-Wall (MIT),
+  rewritten in plain JavaScript: nothing is downloaded and nothing leaves the browser.
+
 ### Settings
 
 - **Gemini**, **YouTube** and **OpenAI** buttons at the top of the toolkit's settings open a dialog

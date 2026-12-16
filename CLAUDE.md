@@ -130,6 +130,19 @@ The review window also takes pasted or dropped images (`pasteTarget`, `fitWithin
 converted to WebP); provider `manual` (*Paste my own*) generates nothing, and the assistant uses
 Gemini then. A paste bumps the card's `run`, so a generation still running for it is discarded.
 
+## Auto walls
+
+`module/scripts/walls/`: `detect.mjs` (pure, tested in `tests/auto-walls.test.mjs`: edge mask (blur +
+Sobel, `edgeThreshold`) or `colorMask`, `closeGaps`, `removeSmall`, `traceOutlines` (crack edges between
+set and unset pixels, linked into loops, holes included), `simplifyLoop` (Douglas–Peucker), `loopSegments`
+(drops short ones and the image border), `detectLights` (bright components, merged), `wallData` /
+`lightData` mapped onto the scene by `toScene`). `auto-walls.mjs`: ApplicationV2 preview window
+(`fvtk-auto-walls`), image read at `WORK_SIZE` (1024) through a canvas, frame from `scene.dimensions`
+plus the background offset. Created walls and lights carry flag `autoWalls`; a rerun deletes only
+those. Options are kept in the scene flag `autoWallsOptions`. Opened from the Scenes tab's Toolkit
+menu and a `getSceneControlButtons` tool on `controls.walls` (v13 controls are objects).
+The approach follows ThreeHats' Auto-Wall (Python/OpenCV, MIT); no OpenCV is loaded.
+
 ## GM Assistant
 
 `module/scripts/assistant/`: `context.mjs` (pure, tested: `ENTRY_RULES`, a verbatim copy of Prompt 0's

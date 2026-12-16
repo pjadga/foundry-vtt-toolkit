@@ -6,6 +6,7 @@ import { openPacker, packAdventure, clearCampaign } from "./import/adventure.mjs
 import { campaignPacks, clearCampaignPacks } from "./import/campaign-packs.mjs";
 import { setupFileButtons, importFiles, exportFiles } from "./import/json-files.mjs";
 import { addTabAction } from "./toolkit-menu.mjs";
+import { openAutoWalls, setupAutoWalls } from "./walls/auto-walls.mjs";
 import { setupSettingsUI, registerServiceMenus } from "./settings-ui.mjs";
 import { importTable, importCards } from "./import/kinds-import.mjs";
 import { openAssistant, setupAssistant, ask as askAssistant } from "./assistant/assistant.mjs";
@@ -202,7 +203,8 @@ Hooks.once("ready", async () => {
     files: { import: importFiles, export: exportFiles },
     importer: { open: openImporter, importEntries, parseBundle, relink, registerType, orderScenes, pack: openPacker, packAdventure, clearCampaign, campaignPacks, clearCampaignPacks },
     youtube: { pick: playlist => new YouTubePicker(playlist).render({ force: true }), choose: chooseAndPick, autoPick: autoPickTracks },
-    assistant: { open: openAssistant, ask: askAssistant, sources: openSources, syncSources }
+    assistant: { open: openAssistant, ask: askAssistant, sources: openSources, syncSources },
+    walls: { open: openAutoWalls }
   };
   game.modules.get(MODULE_ID).api = api;
 
@@ -230,9 +232,11 @@ Hooks.once("ready", async () => {
 addTabAction("renderCompendiumDirectory", { label: "FVTK.Import.Button", icon: "fa-solid fa-wand-magic-sparkles", onClick: () => openImporter() });
 addTabAction("renderCompendiumDirectory", { label: "FVTK.Adventure.Button", icon: "fa-solid fa-box-archive", onClick: () => openPacker() });
 addTabAction("renderJournalDirectory", { label: "FVTK.Assistant.Button", icon: "fa-solid fa-robot", onClick: () => openAssistant() });
+addTabAction("renderSceneDirectory", { label: "FVTK.AutoWalls.Button", icon: "fa-solid fa-dungeon", onClick: () => openAutoWalls() });
 addTabAction("renderPlaylistDirectory", { label: "FVTK.YouTube.Button", icon: "fa-brands fa-youtube", onClick: () => chooseAndPick() });
 setupFileButtons();
 setupSettingsUI();
+setupAutoWalls();
 
 function log(...args) {
   if (game.settings.get(MODULE_ID, "debug")) console.log(`${MODULE_ID} |`, ...args);

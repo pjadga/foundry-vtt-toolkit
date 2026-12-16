@@ -55,6 +55,11 @@ Every sidebar tab gets GM-only **Import X** and **Export X** buttons for Foundry
 tab (with its folders) exports as one file, and imports take that file or Foundry's own
 single-document exports. The Compendium tab's buttons work on a compendium you choose.
 
+**Auto walls** (Scenes tab's Toolkit menu, or the wall tools) finds walls and lights in a battle
+map's background image, with a live preview and sliders, and adds them to the scene. It follows
+the approach of ThreeHats' [Auto-Wall](https://github.com/ThreeHats/auto-wall) (MIT), rewritten in
+plain JavaScript (`module/scripts/walls/`).
+
 The entry point, `module/scripts/main.mjs`, loads `module/scripts/systems/<system>.mjs` for the
 active game system. Add new system support by adding a file and a line in `SYSTEM_MODULES`.
 
