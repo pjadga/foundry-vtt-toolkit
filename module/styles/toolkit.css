@@ -573,3 +573,12 @@
   display: flex;
   gap: 6px;
 }
+
+.fvtk-aw-buttons {
+  display: flex;
+  gap: 0.4rem;
+  margin: 0.3rem 0;
+}
+.fvtk-aw-buttons button {
+  flex: 1;
+}

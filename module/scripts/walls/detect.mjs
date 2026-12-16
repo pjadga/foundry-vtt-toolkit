@@ -24,6 +24,9 @@ export const DEFAULTS = Object.freeze({
   detailSize: 40, // the details pass takes pieces up to this wide; the rooms pass leaves them
   detailMin: 12, // and at least this many pixels in area
   detailContrast: 65, // 0..100: how much darker than the floor round it a detail must be
+  squareSize: 0, // Floor squares: the map's square in its own pixels (0: found from the grid lines)
+  floorSensitivity: 50, // Floor squares: how faint a grid line still marks a square as floor
+  crossMax: 12, // a pillar up to this wide (about a grid square) gets an X; bigger, four walls round it
   crossSize: 70, // a pillar's X spans this percent of its shape
   pillar: 12, // a small round or square shape up to this wide becomes a cross of two walls (0: off)
   sensitivity: 50, // 0..100: higher finds fainter edges
@@ -65,6 +68,7 @@ export function scaled(options, image) {
     detail: o.detail * k,
     minLength: o.minLength * k,
     pillar: o.pillar * k,
+    crossMax: o.crossMax * k,
     text: o.text * k,
     detailSize: o.detailSize * k,
     detailMin: o.detailMin * k * k,
@@ -409,6 +413,7 @@ export function sharpBox(strength, width, height, box) {
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) top = Math.max(top, strength[y * width + x]);
   if (!top) return box;
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  const points = [];
   for (let y = y0; y <= y1; y++) {
     for (let x = x0; x <= x1; x++) {
       if (strength[y * width + x] < top / 2) continue;
@@ -416,10 +421,29 @@ export function sharpBox(strength, width, height, box) {
       if (x > maxX) maxX = x;
       if (y < minY) minY = y;
       if (y > maxY) maxY = y;
+      points.push([x, y], [x + 1, y], [x, y + 1], [x + 1, y + 1]);
     }
   }
   if (maxX - minX < 2 || maxY - minY < 2) return box;
-  return { minX, minY, maxX: maxX + 1, maxY: maxY + 1 };
+  return { minX, minY, maxX: maxX + 1, maxY: maxY + 1, hull: convexHull(points) };
+}
+
+/** The convex hull of points ([x, y]), anticlockwise as drawn (y down), without repeats. */
+export function convexHull(points) {
+  const p = points.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (p.length < 3) return p;
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lower = [], upper = [];
+  for (const q of p) {
+    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], q) <= 0) lower.pop();
+    lower.push(q);
+  }
+  for (let i = p.length - 1; i >= 0; i--) {
+    const q = p[i];
+    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], q) <= 0) upper.pop();
+    upper.push(q);
+  }
+  return [...lower.slice(0, -1), ...upper.slice(0, -1)];
 }
 
 /** Twice the signed area of a loop: positive for an outer edge as traced, negative for a hole. */
@@ -436,8 +460,8 @@ function signedArea(loop) {
  * A pillar: a small, compact loop no wider than `size`, round or square rather than a thin stub.
  * Returns its box, or null.
  */
-export function pillarBox(loop, size) {
-  if (!(size > 0)) return null;
+/** A loop's bounding box. */
+function loopBox(loop) {
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const [x, y] of loop) {
     if (x < minX) minX = x;
@@ -445,6 +469,12 @@ export function pillarBox(loop, size) {
     if (y < minY) minY = y;
     if (y > maxY) maxY = y;
   }
+  return { minX, minY, maxX, maxY };
+}
+
+export function pillarBox(loop, size) {
+  if (!(size > 0)) return null;
+  const { minX, minY, maxX, maxY } = loopBox(loop);
   const w = maxX - minX, h = maxY - minY;
   if (!w || !h || Math.max(w, h) > size || Math.max(w, h) / Math.min(w, h) > 2.5) return null;
   if (Math.abs(signedArea(loop)) / 2 / (w * h) < 0.45) return null;
@@ -454,10 +484,13 @@ export function pillarBox(loop, size) {
 /**
  * Wall segments ([x1, y1, x2, y2]) along each simplified loop, without the short ones and those
  * lying along the image's own border. A pillar (see `pillarBox`, up to `pillar` pixels across)
- * becomes an X of two walls through its middle instead of an outline, and the small hole inside
- * a traced pillar ring is dropped.
+ * becomes an X of two walls through its middle when it is no wider than `crossMax`, or a closed
+ * outline of three or more walls following its shape when bigger; the small hole inside a traced pillar ring is
+ * dropped. With `refine` (the details pass) every small outer shape is boxed by it and walled
+ * that way unless the box is long and thin (a short wall, traced as usual), so a shaded pillar
+ * whose dark side alone was found still gets its whole box.
  */
-export function loopSegments(loops, { width, height, minLength = DEFAULTS.minLength, margin = DEFAULTS.margin, detail = DEFAULTS.detail, avoid = [], pillar = 0, crossSize = DEFAULTS.crossSize, refine = null } = {}) {
+export function loopSegments(loops, { width, height, minLength = DEFAULTS.minLength, margin = DEFAULTS.margin, detail = DEFAULTS.detail, avoid = [], pillar = 0, crossSize = DEFAULTS.crossSize, crossMax = Infinity, refine = null } = {}) {
   // A torch's glow touching a wall joins the wall's outline: points inside a light's circle are
   // left out, so the wall runs straight past it (and a glow on its own leaves no loop at all).
   const outside = point => !avoid.some(c => Math.hypot(point[0] - c.x, point[1] - c.y) < c.r);
@@ -467,12 +500,34 @@ export function loopSegments(loops, { width, height, minLength = DEFAULTS.minLen
     (a[0] >= width - margin && b[0] >= width - margin) || (a[1] >= height - margin && b[1] >= height - margin);
   const segments = [];
   for (const loop of loops) {
-    let box = pillarBox(loop, pillar);
-    if (box && refine) box = refine(box);
+    let box = null;
+    if (refine) {
+      const outer = loopBox(loop);
+      if (pillar > 0 && Math.max(outer.maxX - outer.minX, outer.maxY - outer.minY) <= pillar) {
+        if (signedArea(loop) < 0) continue; // the inside of a small shape's outline
+        const sharp = refine(outer);
+        const w = sharp.maxX - sharp.minX, h = sharp.maxY - sharp.minY;
+        if (w && h && Math.max(w, h) / Math.min(w, h) <= 3) box = sharp;
+      }
+    } else box = pillarBox(loop, pillar);
     if (box) {
       // The inside of a pillar's outline, or a speck too small for any wall (as before crosses).
       if (signedArea(loop) < 0 || Math.max(box.maxX - box.minX, box.maxY - box.minY) < minLength) continue;
-      // An X across its box, `crossSize` percent of it: the box takes in the pillar's shadow.
+      if (Math.max(box.maxX - box.minX, box.maxY - box.minY) > crossMax) {
+        // Bigger than a grid square: a closed outline of its shape, three walls or more (its crisp
+        // edges' hull in the details pass, else its own outline), every side kept so it's sealed.
+        let shape = simplifyLoop(box.hull ?? loop, Math.max(1, detail));
+        if (shape.length < 3) {
+          const { minX, minY, maxX, maxY } = box;
+          shape = [[minX, minY], [maxX, minY], [maxX, maxY], [minX, maxY]];
+        }
+        for (let i = 0; i < shape.length; i++) {
+          const a = shape[i], b = shape[(i + 1) % shape.length];
+          segments.push([a[0], a[1], b[0], b[1]]);
+        }
+        continue;
+      }
+      // An X across its box, `crossSize` percent of it.
       const cx = (box.minX + box.maxX) / 2, cy = (box.minY + box.maxY) / 2;
       const k = Math.min(100, Math.max(10, crossSize)) / 200;
       const hx = (box.maxX - box.minX) * k, hy = (box.maxY - box.minY) * k;
@@ -567,11 +622,11 @@ export function detectAll(image, options = {}) {
   const { width, height } = image;
   const rooms = wallMask(image, o);
   const common = { width, height, margin: o.margin, avoid: o.avoid ?? [] };
-  const walls = loopSegments(traceOutlines(rooms, width, height), { ...common, minLength: o.minLength, detail: o.detail, pillar: o.details ? 0 : o.pillar, crossSize: o.crossSize });
+  const walls = loopSegments(traceOutlines(rooms, width, height), { ...common, minLength: o.minLength, detail: o.detail, pillar: o.details ? 0 : o.pillar, crossSize: o.crossSize, crossMax: o.crossMax });
   if (!o.details) return { walls, details: [] };
   const fine = detailMask(image, rooms, o);
   const strength = edgeStrength(grayscale(image), width, height);
-  const details = loopSegments(traceOutlines(fine, width, height), { ...common, minLength: Math.max(1, o.minLength / 3), detail: Math.max(0.5, o.detail / 2), pillar: o.pillar, crossSize: o.crossSize, refine: box => sharpBox(strength, width, height, box) });
+  const details = loopSegments(traceOutlines(fine, width, height), { ...common, minLength: Math.max(1, o.minLength / 3), detail: Math.max(0.5, o.detail / 2), pillar: o.detailSize, crossSize: o.crossSize, crossMax: o.crossMax, refine: box => sharpBox(strength, width, height, box) });
   return { walls, details };
 }
 

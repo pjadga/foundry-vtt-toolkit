@@ -164,7 +164,7 @@ test("a free-standing pillar becomes an X of two walls", () => {
   }
   assert.ok(Math.sign(cross[0][3] - cross[0][1]) !== Math.sign(cross[1][3] - cross[1][1]), "one each way");
   // Traced by its edges it is a ring: still one cross, the hole inside it dropped.
-  assert.equal(detectWalls(map, { mode: "edges", smoothing: 0, minArea: 10, minLength: 2, pillar: 18 }).length, 2);
+  assert.equal(detectWalls(map, { mode: "edges", smoothing: 0, minArea: 10, minLength: 2, pillar: 18, crossMax: 20 }).length, 2);
   // Too big to be a pillar: outlined as usual.
   assert.ok(detectWalls(map, { ...byColour, pillar: 6 }).length >= 6);
   assert.equal(pillarBox([[0, 0], [30, 0], [30, 2], [0, 2]], 40), null, "a thin stub isn't a pillar");
@@ -225,6 +225,24 @@ test("a pillar's X sits on the pillar, not on its soft shadow", () => {
   for (const [x1, y1, x2, y2] of details) {
     assert.ok(Math.abs((x1 + x2) / 2 - 60.5) <= 1.5 && Math.abs((y1 + y2) / 2 - 50.5) <= 1.5, JSON.stringify(details));
   }
+});
+
+test("a pillar bigger than a grid square gets a closed outline, not an X", () => {
+  // A 20×30 square pillar, shaded: only its right and bottom sides are dark, its face mid grey.
+  const map = image(140, 110, (x, y) => {
+    if (x < 50 || x >= 70 || y < 30 || y >= 60) return null;
+    return x >= 66 || y >= 56 ? [25, 25, 25] : [95, 95, 95];
+  });
+  const o = { mode: "edges", details: true, detailContrast: 65, detailSize: 40, detailMin: 8, minArea: 2000, crossMax: 12, text: 0, minLength: 2, detail: 1 };
+  const { details } = detectAll(map, o);
+  assert.ok(details.length >= 3 && details.length <= 6, JSON.stringify(details));
+  // Closed: every corner is shared by two walls, and it spans the whole pillar.
+  const ends = details.flatMap(([x1, y1, x2, y2]) => [`${x1},${y1}`, `${x2},${y2}`]);
+  assert.ok(ends.every(e => ends.filter(f => f === e).length === 2), "closed");
+  const xs = details.flatMap(s => [s[0], s[2]]), ys = details.flatMap(s => [s[1], s[3]]);
+  assert.ok(Math.min(...xs) <= 51 && Math.max(...xs) >= 69 && Math.min(...ys) <= 31 && Math.max(...ys) >= 59, JSON.stringify(details));
+  // Up to a grid square it is an X.
+  assert.equal(detectAll(map, { ...o, crossMax: 40 }).details.length, 2);
 });
 
 test("detectLights ignores white spots such as labels", () => {

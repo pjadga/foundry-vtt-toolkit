@@ -144,10 +144,23 @@ Lights are found first and `lightCircles` passed as `avoid`, so walls bridge pas
 before gaps are closed. Two passes (`detectAll`, setting `details`): `wallMask` leaves pieces up to `detailSize` (`bySize`),
 then `detailMask` reads `darkMask` (darker than a blur round it, opened to drop 1-px grid lines,
 then closed) at `detailContrast`, away from the rooms' walls. `detectWalls` is one pass. `pillarBox`
-turns small compact loops into an X (`crossSize` percent of the box; in the details pass the box is
+turns small compact loops into an X up to `crossMax` (one grid square, `#gridCell`, on gridded scenes) and
+a closed outline (≥ 3 sides; details pass: `convexHull` of the crisp edges) above it (`crossSize` percent of the box; in the details pass the box is
 narrowed by `sharpBox` to the crisp edges, so the X skips the pillar's soft shadow) (outer loops only; holes, negative `signedArea`, dropped).
-Preview: map canvas transformed by `zoomAt`, walls on a screen-sized overlay canvas. Frame from `scene.dimensions`
-plus the background offset. Created walls and lights carry flag `autoWalls`; a rerun deletes only
+Floor squares mode: `floor.mjs` (pure, tested in `tests/floor-walls.test.mjs`): `detectGrid` (column and
+row darkness profiles, `findPeriod` comb with a divisor check, so 7× the square isn't picked),
+`classifySquares` (an edge is a grid line when most of it is darker than both sides but not near
+black, which is an outline; floor = lines on ≥ 2 edges and about as light inside as typical floor;
+`tidyFloor`), `floodSquares` (room picks), `applyFixes` (GM's ctrl-click fixes, a Map of square index
+to 0/1, saved in scene flag `autoWallsFixes` with the grid's `cols x rows:size` so another grid ignores
+them), `floorWalls`, `pillarCandidates` / `pillarsOnFloor` (slow search cached, cheap filter per
+redraw), `gridFit`. The window caches the grid, classification, pillar candidates and lights by
+their settings, so a fix redraws in milliseconds.
+Preview: map canvas transformed by `zoomAt`, walls on a screen-sized overlay canvas. Frame from
+`scene.dimensions`: v13's `sceneX/sceneY` already have the background offset taken off (the
+image is drawn at padding − offset), so don't add the offset. Foundry's grid lines start at the
+canvas corner (0, 0), not the scene's, so **Align scene grid** resizes first, then sets the offset
+from the padding corner (`sceneX + offsetX`). Created walls and lights carry flag `autoWalls`; a rerun deletes only
 those. Options are kept in the scene flag `autoWallsOptions`. Opened from the Scenes tab's Toolkit
 menu and a `getSceneControlButtons` tool on `controls.walls` (v13 controls are objects).
 The approach follows ThreeHats' Auto-Wall (Python/OpenCV, MIT); no OpenCV is loaded.

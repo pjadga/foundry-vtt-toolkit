@@ -38,8 +38,16 @@ The module's version is set from the git tag when a release is published.
   - **Small details (second pass):** rooms and halls first, then the small dark shapes inside
     them (pillars, statues, short walls, furniture), with **Detail contrast**, **Details up to**
     and **Smallest detail**.
-  - **Pillars as crosses:** a free-standing pillar gets an X of two walls instead of an
-    outline; **Cross size** sets how far it reaches.
+  - **Pillars as crosses:** a pillar of about one grid square gets an X of two walls; a bigger
+    one a closed outline of three or more walls. **Cross size** sets how far an X reaches, and
+    **X up to** the limit on gridless scenes.
+  - **Floor squares (grid maps):** finds the map's printed grid, counts squares showing grid
+    lines as floor and walls the floor's edge along the grid. Click a room to wall only that room
+    (shift-click adds rooms, **All floor** goes back); ctrl-click or ctrl-drag switches squares
+    between floor and not floor, and those fixes are kept with the scene (**Clear fixes** forgets
+    them). **Square size** and **Floor sensitivity** tune it; small round pillars get an X.
+  - **Align scene grid** resizes the scene so a map square is one Foundry square and lines the
+    grids up.
   - The preview zooms (scroll), pans (drag) and fits again (double-click).
   - Walls run straight past a torch's glow instead of round it, and white spots such as labels
     aren't lights.

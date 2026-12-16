@@ -282,7 +282,7 @@ yellow. Change a setting and the preview updates:
 | Setting | What it does |
 | --- | --- |
 | Detail | How finely the map is read: **Fast** (1024 px), **Normal** (2048 px, the default) or **Fine** (up to 4096 px). Big maps with thin wall lines need Normal or Fine. The other sliders mean the same part of the map at any detail. |
-| Find walls by | **Edges** finds outlines anywhere. **Edges between different areas** keeps only edges whose two sides look different (floor on one side, rock on the other), so grid lines, text and floor patterns drop out; best on painted maps. **Wall colour** keeps only one colour: pick it, or click a wall on the map; best on printed maps with black wall lines. |
+| Find walls by | **Edges** finds outlines anywhere. **Edges between different areas** keeps only edges whose two sides look different (floor on one side, rock on the other), so grid lines, text and floor patterns drop out; best on painted maps. **Wall colour** keeps only one colour: pick it, or click a wall on the map; best on printed maps with black wall lines. **Floor squares (grid maps)** is for maps with a printed grid: see below. |
 | Sensitivity, Smoothing | Edges only. Raise sensitivity for faint outlines; raise smoothing when the floor's texture is picked up. |
 | Contrast, Side distance | Edges between different areas only: how different the two sides must look, and how far either side they're compared (wider than the map's wall and grid lines). |
 | Colour range | Wall colour only: how far from the colour still counts. |
@@ -294,9 +294,22 @@ yellow. Change a setting and the preview updates:
 | Small details (second pass) | Walls in two passes. The settings above find rooms and halls (red); a second pass then walls the small dark shapes inside them, such as pillars, statues, short walls and furniture (blue). It reads shapes darker than the floor round them, whatever **Find walls by** is set to. |
 | Detail contrast | Second pass: raise it if pillars or furniture are missed, lower it if floor texture and rubble get walls. |
 | Details up to, Smallest detail | Second pass: the largest thing it walls (bigger is left to the rooms pass) and the smallest, in area. |
-| Pillars as crosses | A free-standing round or square shape up to this size (a pillar, statue or boulder) gets an X of two walls instead of a full outline: it still blocks sight, with far fewer walls. 0 traces them in full. |
+| Pillars as crosses | A free-standing round or square shape up to this size (a pillar, statue or boulder) gets an X of two walls when it's about one grid square, or a closed outline of three or more walls when bigger: either blocks sight with far fewer walls than a traced outline. In the second pass every compact small shape is walled this way, even when only its shaded side reads dark. 0 traces them in full. |
+| X up to | Gridless scenes only: the largest pillar, in pixels, that gets an X. On a scene with a grid, one square sets it. |
 | Cross size | How far a pillar's X reaches, as a percent of the shape found (which includes its shadow); 100 runs corner to corner. |
 | Lights, Brightness | Small bright, coloured spots (torches, lamps, braziers) become lights; white spots such as labels don't. Raise brightness if pale floor is picked up. |
+
+**Floor squares (grid maps)** works differently: it finds the map's printed grid, counts every
+square that shows grid lines as floor (tinted blue in the preview), and runs walls round the edge of
+the floor, straight along the grid. Small round pillars standing on the floor get an X.
+
+| Floor squares | What it does |
+| --- | --- |
+| Square size | The map's square, in pixels of the image; 0 finds it. Set it if the size found (shown under the settings) is a multiple of the real one. |
+| Floor sensitivity | Raise it if faint grid squares are left out of the floor, lower it if rock or texture is counted as floor. |
+| Click, shift-click | Click a room to wall only that room; shift-click adds more rooms. **All floor** walls the whole map again. |
+| Ctrl-click, ctrl-drag | Switches a square between floor and not floor, or paints several. Use it to fix what was misread: a room label or shadow left out of the floor, a pillar counted as floor. The fixes are kept with the scene when you Apply; **Clear fixes** forgets them. |
+| Align scene grid | Resizes the scene so one map square is one Foundry grid square (100 px) and moves the background so the grid lines meet. It removes the walls Auto walls made first, since they'd no longer sit on the map. |
 
 Click **Apply** to add them: normal walls, and lights with a gentle torch flicker in the spot's own
 colour (bright for 2 grid squares, dim for 4). The settings are kept with the scene. Running Auto
@@ -596,6 +609,7 @@ The image folder, sources folder and *search the sources* choice are remembered 
 | "Free limit reached" or images failing on Pollinations | Pollinations' free tier makes one image every 45 seconds per internet connection. The toolkit waits and retries; if images still fail, click **Regenerate** later. Other Pollinations use on the same network counts too. |
 | Auto walls says the scene "has no background image" or "couldn't read the background image" | Auto walls reads the scene's **Background Image** (Scene configuration, Basics). Set one, or check the file still exists. An image on another website may refuse to be read: copy it into your Data folder. |
 | Auto walls finds far too many walls | The settings are tracing the floor's texture or grid. Raise **Smoothing** or **Smallest piece**, lower **Sensitivity**, or switch to **Edges between different areas** or **Wall colour**. |
+| Auto walls says "No grid found on this map" | Floor squares needs a printed grid. Set **Square size** to the map's square in pixels, try **Detail** Normal or Fine, or use another **Find walls by**. |
 | Auto walls finds hardly any walls on a big map | The wall lines are thin. Set **Detail** to Normal or Fine, set **Smoothing** to 0, or use **Wall colour** and click a wall line. |
 | "Could not read the scene image folder" | The folder doesn't exist. Pick another, or leave the field empty for the default. |
 | An NPC is missing some gear | The gear's name doesn't match the system's compendium. The NPC's GM notes list "gear not in the compendium". Use the rulebook name, or add the item as an `item` entry. |
@@ -667,9 +681,13 @@ starting `foundry-vtt-toolkit |`.
   round it; so do room numbers drawn inside circles. On a whole dungeon
   complex expect thousands of walls: past 6,000 it warns that Foundry may slow down, and more than
   20,000 can't be applied.
-- The second pass reads dark shapes only: a pillar drawn lighter than the floor, or one shaded
-  so only its dark side stands out, is missed or walled along that side. Rubble in caves gets
-  walls too; raise **Smallest detail**.
+- The second pass reads dark shapes only: a pillar drawn lighter than the floor is missed, and a
+  shaded one whose edges are only partly crisp can get a three-sided outline. Rubble in caves
+  gets walls too; raise **Smallest detail**.
+- Floor squares needs a grid printed on the floor: rooms without one (caves drawn without a grid,
+  open areas) aren't floor. Room labels, heavy shadows and dark floor patterns can hide the grid
+  in a square; ctrl-click those squares to fix them. A square pillar's outline is read as a wall,
+  but a pale pillar with grid-like lines across it can be counted as floor.
 - Edges between different areas misses walls drawn as a thin line between two similar floors, and
   on maps where floor and rock are the same grey; use Wall colour there.
 

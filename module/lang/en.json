@@ -395,5 +395,22 @@
   "FVTK.AutoWalls.DetailContrast": "Detail contrast",
   "FVTK.AutoWalls.DetailContrastHint": "How easily the second pass picks out shapes darker than the floor round them. Raise it if pillars or furniture are missed; lower it if floor texture and rubble get walls.",
   "FVTK.AutoWalls.CrossSize": "Cross size",
-  "FVTK.AutoWalls.CrossSizeHint": "How far a pillar's X reaches, as a percent of the shape found (which includes its shadow). 100 runs corner to corner."
+  "FVTK.AutoWalls.CrossSizeHint": "How far a pillar's X reaches, as a percent of the shape found (which includes its shadow). 100 runs corner to corner.",
+  "FVTK.AutoWalls.CrossMax": "X up to",
+  "FVTK.AutoWalls.CrossMaxHint": "A pillar up to this many pixels across (about one grid square) gets an X; a bigger one gets a closed outline of three or more walls. Scenes with a grid use one square instead, and hide this slider.",
+  "FVTK.AutoWalls.ModeGrid": "Floor squares (grid maps)",
+  "FVTK.AutoWalls.GridHint": "For maps with a printed grid: squares showing grid lines are floor (tinted blue), and walls run round the floor. Click a room to wall only that room; shift-click adds rooms. Ctrl-click a square to switch it between floor and not floor; ctrl-drag paints squares.",
+  "FVTK.AutoWalls.SquareSize": "Square size",
+  "FVTK.AutoWalls.SquareSizeHint": "The map's grid square in the image's own pixels. 0 finds it from the grid lines; set it if the size found is wrong.",
+  "FVTK.AutoWalls.FloorSensitivity": "Floor sensitivity",
+  "FVTK.AutoWalls.FloorSensitivityHint": "Raise it if floor with faint grid lines is missed; lower it if rock or texture is taken for floor.",
+  "FVTK.AutoWalls.ClearRooms": "All floor",
+  "FVTK.AutoWalls.ClearFixes": "Clear fixes",
+  "FVTK.AutoWalls.ClearFixesHint": "Forget the squares you switched by ctrl-click, going back to the floor read from the map.",
+  "FVTK.AutoWalls.Align": "Align scene grid",
+  "FVTK.AutoWalls.AlignHint": "Resize the scene so each square on the map is one Foundry grid square, and line the two grids up.",
+  "FVTK.AutoWalls.AlignConfirm": "The map's squares are {square} pixels. The scene becomes {width} × {height} with a square grid of 100 pixels lined up with the map's. Walls and lights this tool made are removed; tokens and other things already placed won't move with the map.",
+  "FVTK.AutoWalls.Aligned": "{scene}: the grid now matches the map's ({size} px squares).",
+  "FVTK.AutoWalls.GridFound": "Map squares {size} px; {rooms} rooms picked; {fixes} squares fixed.",
+  "FVTK.AutoWalls.NoGrid": "No grid found on this map: set Square size, or use another mode."
 }
