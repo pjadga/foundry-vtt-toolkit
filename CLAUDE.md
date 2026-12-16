@@ -137,7 +137,13 @@ Sobel, `edgeThreshold`) or `colorMask`, `closeGaps`, `removeSmall`, `traceOutlin
 set and unset pixels, linked into loops, holes included), `simplifyLoop` (Douglas–Peucker), `loopSegments`
 (drops short ones and the image border), `detectLights` (bright components, merged), `wallData` /
 `lightData` mapped onto the scene by `toScene`). `auto-walls.mjs`: ApplicationV2 preview window
-(`fvtk-auto-walls`), image read at `WORK_SIZE` (1024) through a canvas, frame from `scene.dimensions`
+(`fvtk-auto-walls`), image read at the Detail size (`RESOLUTIONS`, default `WORK_SIZE` 2048) through a
+canvas; pixel settings are given at `BASE_SIZE` 1024 and `scaled` to the image. Modes: edges,
+`contrastMask` (edge kept when the blurred colour `reach` px either side differs by `contrast`), colour.
+Lights are found first and `lightCircles` passed as `avoid`, so walls bridge past a glow. `removeText` drops small pieces lying within half their size of another (lettering)
+before gaps are closed. `pillarBox`
+turns small compact loops into a cross (outer loops only; holes, negative `signedArea`, dropped).
+Preview: map canvas transformed by `zoomAt`, walls on a screen-sized overlay canvas. Frame from `scene.dimensions`
 plus the background offset. Created walls and lights carry flag `autoWalls`; a rerun deletes only
 those. Options are kept in the scene flag `autoWallsOptions`. Opened from the Scenes tab's Toolkit
 menu and a `getSceneControlButtons` tool on `controls.walls` (v13 controls are objects).

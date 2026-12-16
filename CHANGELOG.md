@@ -30,6 +30,15 @@ The module's version is set from the git tag when a release is published.
   walls and torch-like lights; running it again replaces only the walls and lights it made, and
   **Remove auto walls** takes them away. Doors aren't found. Based on ThreeHats' Auto-Wall (MIT),
   rewritten in plain JavaScript: nothing is downloaded and nothing leaves the browser.
+  - **Detail** (Fast, Normal, Fine) reads big maps finely enough for thin wall lines; the sliders
+    mean the same part of the map at any detail.
+  - **Edges between different areas** keeps only edges whose two sides look different, so grid
+    lines, text and floor patterns drop out.
+  - **Ignore text up to:** words, letters and numbers on the map get no walls.
+  - **Pillars as crosses:** a free-standing pillar gets two crossing walls instead of an outline.
+  - The preview zooms (scroll), pans (drag) and fits again (double-click).
+  - Walls run straight past a torch's glow instead of round it, and white spots such as labels
+    aren't lights.
 
 ### Settings
 

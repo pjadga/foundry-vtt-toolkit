@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  fitSize, colorMask, edgeMask, closeGaps, removeSmall, components, traceOutlines, simplify, simplifyLoop,
-  loopSegments, detectWalls, detectLights, toScene, wallData, lightData, edgeThreshold
+  fitSize, colorMask, edgeMask, contrastMask, removeText, closeGaps, removeSmall, components, traceOutlines, simplify, simplifyLoop,
+  loopSegments, pillarBox, detectWalls, detectLights, lightCircles, scaled, toScene, wallData, lightData, edgeThreshold
 } from "../module/scripts/walls/detect.mjs";
 
 /** A test image filled with `bg`, painted by `paint(x, y)` returning a colour or null. */
@@ -105,6 +105,101 @@ test("detectLights finds a small bright spot and ignores a big bright area", () 
   assert.equal(lights.length, 1);
   assert.ok(Math.abs(lights[0].x - 31) < 2 && Math.abs(lights[0].y - 40.5) < 1.5);
   assert.match(lights[0].color, /^#ff[0-9a-f]{4}$/);
+});
+
+test("walls skip a torch's glow against a wall and run straight past it", () => {
+  // A dark wall across the map at y 40–44, with a torch touching its lower face at (60, 49).
+  const map = image(120, 90, (x, y) => {
+    const d = Math.hypot(x - 60, y - 49);
+    if (d < 2.5) return [255, 240, 190];
+    if (d < 5) return [250, 200, 110];
+    if (y >= 40 && y < 45 && x >= 10 && x < 110) return [25, 22, 20];
+    return null;
+  });
+  const lights = detectLights(map, { lightMin: 2 });
+  assert.equal(lights.length, 1);
+  const plain = detectWalls(map, { mode: "edges", smoothing: 0, minArea: 10, text: 0 });
+  const skipped = detectWalls(map, { mode: "edges", smoothing: 0, minArea: 10, text: 0, avoid: lightCircles(lights) });
+  const nearTorch = segs => segs.filter(([x1, y1, x2, y2]) => [[x1, y1], [x2, y2]].some(([x, y]) => Math.hypot(x - 60, y - 49) < 7 && y > 46));
+  assert.ok(nearTorch(plain).length > 0, "without avoiding, the glow is walled round");
+  assert.equal(nearTorch(skipped).length, 0);
+  // The wall's lower face still spans the torch.
+  assert.ok(skipped.some(([x1, y1, x2, y2]) => Math.min(x1, x2) < 50 && Math.max(x1, x2) > 70 && Math.abs(y1 - y2) < 3), JSON.stringify(skipped));
+});
+
+test("contrastMask keeps a room's edge and drops grid lines and text inside it", () => {
+  // A light room on dark rock, with dark grid lines and a row of text-like marks on its floor.
+  const map = image(200, 150, (x, y) => {
+    const inRoom = x >= 40 && x < 160 && y >= 30 && y < 120;
+    if (!inRoom) return [70, 70, 66];
+    if (x % 14 === 0 || y % 14 === 0) return [60, 55, 50];
+    if (x > 80 && x < 100 && y > 60 && y < 66 && x % 3 === 0) return [30, 25, 25];
+    return [180, 175, 160];
+  });
+  const inside = mask => {
+    let n = 0;
+    for (let y = 36; y < 114; y++) for (let x = 46; x < 154; x++) n += mask[y * 200 + x];
+    return n;
+  };
+  const edges = edgeMask(map, { smoothing: 0 });
+  const sides = contrastMask(map, { smoothing: 0, contrast: 12, reach: 4 });
+  assert.ok(inside(edges) > 1000, `plain edges keep the grid: ${inside(edges)}`);
+  assert.ok(inside(sides) < 60, `two-sided edges drop it: ${inside(sides)}`);
+  // The room's own edge is still found.
+  assert.ok(sides[75 * 200 + 40] || sides[75 * 200 + 39] || sides[75 * 200 + 41]);
+});
+
+test("a free-standing pillar becomes a cross of two walls", () => {
+  // A round dark pillar (radius 5 at 50, 40) on a light floor.
+  const map = image(100, 80, (x, y) => (Math.hypot(x - 50, y - 40) <= 5 ? [20, 20, 20] : null));
+  const byColour = { mode: "color", color: [0, 0, 0], range: 15, close: 0, minArea: 10, minLength: 2, detail: 0.5 };
+  const outline = detectWalls(map, { ...byColour, pillar: 0 });
+  const cross = detectWalls(map, { ...byColour, pillar: 14 });
+  assert.ok(outline.length >= 6, `${outline.length} walls round it`);
+  assert.equal(cross.length, 2);
+  const [h, v] = cross;
+  assert.ok(h[1] === h[3] && Math.abs(h[1] - 40.5) <= 1 && h[2] - h[0] >= 9);
+  assert.ok(v[0] === v[2] && Math.abs(v[0] - 50.5) <= 1 && v[3] - v[1] >= 9);
+  // Traced by its edges it is a ring: still one cross, the hole inside it dropped.
+  assert.equal(detectWalls(map, { mode: "edges", smoothing: 0, minArea: 10, minLength: 2, pillar: 18 }).length, 2);
+  // Too big to be a pillar: outlined as usual.
+  assert.ok(detectWalls(map, { ...byColour, pillar: 6 }).length >= 6);
+  assert.equal(pillarBox([[0, 0], [30, 0], [30, 2], [0, 2]], 40), null, "a thin stub isn't a pillar");
+});
+
+test("removeText drops lettering and keeps walls and lone pillars", () => {
+  const w = 120, h = 80;
+  const mask = new Uint8Array(w * h);
+  const fill = (x0, y0, x1, y1) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) mask[y * w + x] = 1; };
+  fill(5, 5, 114, 7); // a wall
+  for (let i = 0; i < 4; i++) fill(20 + i * 8, 30, 25 + i * 8, 37); // a word: 6×8 letters, 2 px apart
+  fill(90, 40, 97, 47); // a lone pillar
+  fill(60, 60, 67, 67); fill(80, 60, 87, 67); // pillars in a row, 12 px apart
+  const out = removeText(mask, w, h, 10);
+  const at = (x, y) => out[y * w + x];
+  assert.equal(at(50, 6), 1, "wall kept");
+  for (let i = 0; i < 4; i++) assert.equal(at(22 + i * 8, 33), 0, `letter ${i} dropped`);
+  assert.equal(at(93, 43), 1, "lone pillar kept");
+  assert.equal(at(63, 63) && at(83, 63), 1, "spaced pillars kept");
+  assert.equal(removeText(mask, w, h, 0), mask, "0 turns it off");
+});
+
+test("detectLights ignores white spots such as labels", () => {
+  const map = image(80, 60, (x, y) => {
+    if (Math.hypot(x - 20, y - 30) < 3) return [255, 225, 150]; // a torch
+    if (Math.hypot(x - 60, y - 30) < 3) return [250, 250, 250]; // a white label
+    return [60, 55, 50];
+  });
+  const lights = detectLights(map, { brightness: 80, lightMin: 2 });
+  assert.equal(lights.length, 1);
+  assert.ok(Math.abs(lights[0].x - 20.5) < 1.5);
+  assert.equal(detectLights(map, { brightness: 80, lightMin: 2, saturation: 0 }).length, 2);
+});
+
+test("scaled keeps the pixel settings the same part of the map at any resolution", () => {
+  const o = scaled({ close: 2, minArea: 80, detail: 2, minLength: 6, lightMin: 2, sensitivity: 50 }, { width: 2048, height: 1400 });
+  assert.deepEqual([o.close, o.minArea, o.detail, o.minLength, o.lightMin, o.sensitivity], [4, 320, 4, 12, 8, 50]);
+  assert.equal(scaled({ minArea: 80 }, { width: 1024, height: 700 }).minArea, 80);
 });
 
 test("toScene, wallData and lightData place things on the scene's background", () => {

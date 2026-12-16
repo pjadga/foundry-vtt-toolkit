@@ -281,14 +281,18 @@ yellow. Change a setting and the preview updates:
 
 | Setting | What it does |
 | --- | --- |
-| Find walls by | **Edges** finds outlines anywhere. **Wall colour** keeps only one colour: pick it, or click a wall on the map. Use it for maps with plain dark or stone-coloured walls. |
+| Detail | How finely the map is read: **Fast** (1024 px), **Normal** (2048 px, the default) or **Fine** (up to 4096 px). Big maps with thin wall lines need Normal or Fine. The other sliders mean the same part of the map at any detail. |
+| Find walls by | **Edges** finds outlines anywhere. **Edges between different areas** keeps only edges whose two sides look different (floor on one side, rock on the other), so grid lines, text and floor patterns drop out; best on painted maps. **Wall colour** keeps only one colour: pick it, or click a wall on the map; best on printed maps with black wall lines. |
 | Sensitivity, Smoothing | Edges only. Raise sensitivity for faint outlines; raise smoothing when the floor's texture is picked up. |
+| Contrast, Side distance | Edges between different areas only: how different the two sides must look, and how far either side they're compared (wider than the map's wall and grid lines). |
 | Colour range | Wall colour only: how far from the colour still counts. |
 | Close gaps | Joins small breaks, so one wall isn't cut into pieces. |
 | Smallest piece | Rubble, furniture and specks smaller than this get no walls. |
 | Straightness | Higher gives fewer, straighter walls. |
 | Shortest wall | Leaves out very short wall segments. |
-| Lights, Brightness | Small bright spots (torches, lamps, braziers) become lights; raise brightness if pale floor is picked up. |
+| Ignore text up to | Words, letters and numbers up to this size are left out: small marks lying close together are lettering, not walls. Raise it for big labels; 0 keeps them. |
+| Pillars as crosses | A free-standing round or square shape up to this size (a pillar, statue or boulder) gets a cross of two walls instead of a full outline: it still blocks sight, with far fewer walls. 0 traces them in full. |
+| Lights, Brightness | Small bright, coloured spots (torches, lamps, braziers) become lights; white spots such as labels don't. Raise brightness if pale floor is picked up. |
 
 Click **Apply** to add them: normal walls, and lights with a gentle torch flicker in the spot's own
 colour (bright for 2 grid squares, dim for 4). The settings are kept with the scene. Running Auto
@@ -587,7 +591,8 @@ The image folder, sources folder and *search the sources* choice are remembered 
 | A scene wasn't created ("no image") | No image matched the entry's name, generation was off, or you unticked it. Add an image named after the entry, or set an `image:` line, and build again. |
 | "Free limit reached" or images failing on Pollinations | Pollinations' free tier makes one image every 45 seconds per internet connection. The toolkit waits and retries; if images still fail, click **Regenerate** later. Other Pollinations use on the same network counts too. |
 | Auto walls says the scene "has no background image" or "couldn't read the background image" | Auto walls reads the scene's **Background Image** (Scene configuration, Basics). Set one, or check the file still exists. An image on another website may refuse to be read: copy it into your Data folder. |
-| Auto walls finds far too many walls | The settings are tracing the floor's texture. Raise **Smoothing** or **Smallest piece**, lower **Sensitivity**, or switch to **Wall colour**. |
+| Auto walls finds far too many walls | The settings are tracing the floor's texture or grid. Raise **Smoothing** or **Smallest piece**, lower **Sensitivity**, or switch to **Edges between different areas** or **Wall colour**. |
+| Auto walls finds hardly any walls on a big map | The wall lines are thin. Set **Detail** to Normal or Fine, set **Smoothing** to 0, or use **Wall colour** and click a wall line. |
 | "Could not read the scene image folder" | The folder doesn't exist. Pick another, or leave the field empty for the default. |
 | An NPC is missing some gear | The gear's name doesn't match the system's compendium. The NPC's GM notes list "gear not in the compendium". Use the rulebook name, or add the item as an `item` entry. |
 | No YouTube results, or "quota" errors | Check the YouTube key (in settings, YouTube Data API v3 enabled). The free quota is 10,000 units a day and resets daily. Auto-pick stops cleanly when it runs out. |
@@ -652,9 +657,14 @@ starting `foundry-vtt-toolkit |`.
 - Doors and windows aren't found; draw them yourself.
 - Painted and AI-generated maps have soft edges and textured floors, so expect to tune the sliders
   and tidy up. Walls follow both sides of a thick wall.
-- It reads the scene's background image only, at up to 1024 pixels on its longer side, so a very
-  large map's walls can sit a few canvas pixels off. Tiles drawn over the map aren't read.
-- More than 4,000 walls can't be applied: that means the settings are tracing the map's texture.
+- It reads the scene's background image only, at the **Detail** size (2048 pixels by default), so a
+  very large map's walls can sit a few canvas pixels off. Tiles drawn over the map aren't read.
+- Lettering bigger than **Ignore text up to**, or letters spaced far apart, still gets walls
+  round it; so do room numbers drawn inside circles. On a whole dungeon
+  complex expect thousands of walls: past 6,000 it warns that Foundry may slow down, and more than
+  20,000 can't be applied.
+- Edges between different areas misses walls drawn as a thin line between two similar floors, and
+  on maps where floor and rock are the same grey; use Wall colour there.
 
 **YouTube:**
 
