@@ -127,6 +127,11 @@ as in GODLY CRIMSON STRIKE!), and never of vampires. He embodies his faith and c
 the Sacred Crusher, so any god that slips into his words becomes the Sacred Crusher: "may god strike
 you" reads "may the Sacred Crusher strike you".
 
+His stage directions strike a dramatic, JoJo-style pose picked at random for each line (a twisted
+torso, fingers splayed over his face, an impossible back-bend, an accusing point, or now and then a
+small everyday gesture). He grips his right wrist in only about one line in seven, never twice
+within three lines, and a stage direction can't open like one of his last six.
+
 Roy rarely brings up his mother or father: only about one line in a hundred may mention them, and
 any other line that does is sent back (his grandfather Victor is fine).
 

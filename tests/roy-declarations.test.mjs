@@ -118,6 +118,19 @@ test("rollPages lays the rolls out on three pages", () => {
   assert.deepEqual(extra.rollPages([], extra.ROLL_PAGES), []);
 });
 
+test("WRIST spots a wrist grip in a stage direction", () => {
+  const WRIST = new Function(`${pick(/const WRIST = .*;/)}\nreturn WRIST;`)();
+  assert.ok(WRIST.test("Grips his right wrist and grins."));
+  assert.ok(WRIST.test("Both wrists crossed in an X."));
+  assert.ok(!WRIST.test("Twists his torso, fingers splayed over his face."));
+});
+
+test("POSE_STYLES gives Roy many poses", () => {
+  const poses = new Function(`${pick(/const POSE_STYLES = \[[\s\S]*?\];/)}\nreturn POSE_STYLES;`)();
+  assert.ok(poses.length >= 10);
+  assert.ok(poses.every(pose => !/wrist|flail/i.test(pose)));
+});
+
 test("PARENTS spots his mother and father but not his grandfather", () => {
   const PARENTS = new Function(`${pick(/const PARENTS = .*;/)}\nreturn PARENTS;`)();
   for (const line of ["My pa always said so!", "Mother would weep!", "My folks think this is nonsense.", "As Dad taught me"]) assert.ok(PARENTS.test(line), line);

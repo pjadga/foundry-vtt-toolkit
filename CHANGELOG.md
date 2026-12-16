@@ -53,6 +53,9 @@ The module's version is set from the git tag when a release is published.
 - **Roy's Declarations**' Rolls page has three pages (Combat, Checks & Features; Spells & items;
   Class checks), with ◀ ▶ and a list of pages. **Features** (race abilities, combat feats and other
   features with no dice) post their card to chat, and Roy says a line about using them.
+- **Roy's Declarations**' stage directions strike varied, JoJo-style poses instead of mostly
+  gripping his right wrist, which now comes up in about one line in seven; no two of his last six
+  stage directions open alike. Prompts that called his mace a flail now call it a mace.
 - **Roy's History** shows dates with the month as a word ("3 Dec 2026, 15:50"), so a day-first
   browser's 03/12 can't be read as 12 March.
 - **Roy's History** has two tabs, **Starred** and **Lines**, instead of the *Starred only* checkbox.

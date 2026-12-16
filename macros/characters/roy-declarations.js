@@ -44,7 +44,7 @@ const PROFILE = `Roy "Slayer" Belmont, an 18-year-old human fighter and priest (
 - Roy keeps his faith to himself: he never speaks of a god or gods, and never says things like "my god", "the power of god" or "may god strike you". He embodies his faith instead: in his own eyes he is practically godlike, and he channels it through his right arm, the Sacred Crusher. "Godly" as an adjective is fine (GODLY CRIMSON STRIKE!). He never mentions vampires or vampire hunters.
 - His faith, which he doesn't talk about: the First Sword, who hunted the Eternal Night and mapped Shallow Abysses (spatial rifts). Holy symbol: a spear piercing a dark circle (a Shallow Abyss).
 - Looks: pink hair under a feather-trimmed cap, bright blue eyes, polished splint armor with wing motifs, a round shield, ${WEAPON}, his grandfather's silver holy medallion. A pale scar below his left collarbone from shielding village children from a wild boar when he was twelve.
-- He is an anime-style chuunibyou: he believes his right arm is possessed by a sealed power (a holy one, never demonic) that strains to break free, and he names it the Sacred Crusher, or his crushing arm, and only ever those (never "my righteous arm", "my glowing arm" or just "my arm"). He grips his right wrist with his left hand to hold it back.
+- He is an anime-style chuunibyou: he believes his right arm is possessed by a sealed power (a holy one, never demonic) that strains to break free, and he names it the Sacred Crusher, or his crushing arm, and only ever those (never "my righteous arm", "my glowing arm" or just "my arm"). Now and then he grips his right wrist with his left hand to hold it back, but more often he strikes flamboyant JoJo-style poses: a twisted torso, fingers splayed over his face, an impossible back-bend, an accusing point.
 - In combat and when casting spells he shouts a newly named move in capitals (GRAND SLAM OF DESTINY!, ABYSS-SHATTERING STRIKE!, CELESTIAL METEOR CRUSH!, SACRED INTERCEPTION!), sometimes declared like an anime hero ("Taste the…" or "Feel the…" of divine judgment, "through my crushing arm…"), but not always that way. The move's name always comes at the very end of what he says, as its own exclamation ("…every wound! DIVINE MIRACLE OF THE PURE FLAME HEALING!"), never joined to the sentence with "in the", "with the" or "as I unleash". Outside a fight or a spell he speaks without a named move.
 - Chuunibyou habits: talks to his weapon like a partner; quotes his grandfather Victor Belmont's hero stories as scripture, by volume and chapter; titles himself the Grandson of the Living Legend. Orders juice, not ale.
 - His only weapon right now is ${WEAPON}. He has no blade, sword or other weapon, so never give him one.
@@ -231,7 +231,7 @@ const OPENING_STYLES = [
   "start with what he is doing right now, in the first person",
   "start with a promise or a vow",
   "start with a farm-boy saying from his village",
-  "start with praise for his flail or shield",
+  "start with praise for his mace or shield",
   "start mid-thought, as if answering someone"
 ];
 
@@ -245,13 +245,35 @@ const PARENTS_CHANCE = 0.01;
 // His parents, however a line names them (grandfather and grandmother don't count).
 const PARENTS = /\b(mother|father|mum|mom|mommy|mama|ma|pa|papa|dad|daddy|parents?|folks)\b/i;
 
+// How often a stage direction may have him grip his right wrist; other lines are sent back if they do.
+const WRIST_CHANCE = 0.15;
+const WRIST = /\bwrists?\b/i;
+// The first two words of his last this-many stage directions rest, so they don't all start alike.
+const ACT_REST = 6;
+// A pose for the stage direction, picked at random for each line: dramatic, JoJo-style.
+const POSE_STYLES = [
+  "his torso twisted sharply one way and his head the other, one hand splayed over his face, an eye glaring between the fingers",
+  "leaning back at an impossible angle, one arm flung skyward",
+  "hip cocked, weight on one leg, the mace resting across his shoulders",
+  "pointing straight at someone with his whole arm, the other hand on his hip, body turned side-on",
+  "crouched low, knees bent, forearms crossed in an X before his chest",
+  "one leg raised like a crane, arms spread wide like wings",
+  "a hand pressed flat over his heart, the other flung out behind him, chin tilted up",
+  "spinning on his heel to stand back to back with an ally",
+  "the round shield raised to frame his face, peering over its rim",
+  "dropping to one knee with the mace planted, glaring up",
+  "both arms stretched overhead, fingers curled like claws, back arched",
+  "turning away over his shoulder, a single finger raised",
+  "a small everyday gesture instead of a pose, fitted to the moment"
+];
+
 // A way to name the move, picked at random for each line so the names don't all share one shape.
 const MOVE_STYLES = [
   "a long, grand anime-style title, like STAR-CRUSHING EXECUTION OF ABSOLUTE RIGHTEOUSNESS",
   "two punchy words, like HALO HAMMER or MERCY CRASH",
   "alliteration, like PIOUS PUMMEL or SAINTLY SWING",
   "something from his farm-boy past, like HARVEST HAMMER or PLOUGHSHARE PRAYER",
-  "a name for his flail and what it does, like BESSIE'S BLESSING",
+  "a name for his mace and what it does, like BESSIE'S BLESSING",
   "a numbered technique, like THIRD SACRED FORM",
   "one bold image, like FALLING CHAPEL or SUNRISE BELL",
   "a proud pun on what is happening, like SPLINTER SERMON for smashing a door",
@@ -329,6 +351,12 @@ async function geminiLine(situation, key, moves, alwaysSaga = false) {
   const pastSays = store.json("history", []).map(entry => entry.say ?? "");
   const restedWords = [...new Set(pastSays.slice(0, WORD_REST).flatMap(moveNames).flatMap(moveWords).filter(w => !MOVE_FILLER.has(w)))];
   const restedOpeners = [...new Set(pastSays.slice(0, OPENER_REST).map(openerOf).filter(Boolean))];
+  // His stage directions: a pose picked at random, the wrist grip only now and then, and none opening
+  // like one of his last few.
+  const pastActs = store.json("history", []).map(entry => entry.act ?? "");
+  const restedActs = [...new Set(pastActs.slice(0, ACT_REST).map(openerOf).filter(Boolean))];
+  const wrist = Math.random() < WRIST_CHANCE && !pastActs.slice(0, 3).some(act => WRIST.test(act));
+  const pose = POSE_STYLES[Math.floor(Math.random() * POSE_STYLES.length)];
   const opening = OPENING_STYLES[Math.floor(Math.random() * OPENING_STYLES.length)];
   // His mother and father come up only now and then.
   const parents = Math.random() < PARENTS_CHANCE;
@@ -355,6 +383,7 @@ async function geminiLine(situation, key, moves, alwaysSaga = false) {
       : `Shout a named move only if he attacks, defends or casts a spell here. ${moveShape}${shoutAnotherWay}`,
     `Use his mannerisms from the profile. If he names a move, invent a new name for it. These move names are already used, so never use them or a close variation: ${usedMoves.join(", ")}.`,
     parents ? "He may mention his farming mother or father this time, if it suits." : "Don't mention his mother, father or parents in this line (his grandfather Victor is fine).",
+    `For the stage direction this time: ${pose} (in your own words, fitted to the moment).${wrist ? " He may also grip his right wrist to hold back the Sacred Crusher." : " Don't have him grip or hold his wrist."}${restedActs.length ? ` His last stage directions began "${restedActs.join('", "')}", so don't begin with any of those.` : ""}`,
     tired.length && `His recent lines overused these words, so don't use any of them in this line, and don't copy those lines' sentence pattern: ${tired.join(", ")}.`,
     !(moveFirst && (moves === true || moves === "always")) && `Open what he says in a fresh way this time: ${opening}.${restedOpeners.length ? ` His last lines began "${restedOpeners.join('", "')}", so don't begin with any of those.` : ""}`,
     'Return JSON: "act" is a short stage direction in present tense, third person, without his name, under 20 words; "say" is what he says aloud, 1 to 3 sentences, under 60 words, without surrounding quotation marks. Over the top but sincere. Use only facts given here or in the description of the moment; invent no new companions.'
@@ -386,6 +415,8 @@ async function geminiLine(situation, key, moves, alwaysSaga = false) {
     const found = moveNames(line.say).map(move => moveProblem(move, usedMoves, restedWords)).filter(Boolean);
     const opener = openerOf(line.say);
     if (restedOpeners.includes(opener)) found.push(`it opens with "${opener}", like one of his last lines; open it a fresh way`);
+    if (!wrist && WRIST.test(line.act ?? "")) found.push("its stage direction has him grip his wrist again; give him a different pose");
+    if (restedActs.includes(openerOf(line.act))) found.push(`its stage direction opens with "${openerOf(line.act)}", like one of his last; start it another way`);
     if (!parents && PARENTS.test(line.say)) found.push(`it mentions his ${line.say.match(PARENTS)[0].toLowerCase()}; leave his parents out of this line`);
     const cited = sagaRefs(text);
     if (cited.some(ref => ref !== sagaRef)) found.push(quoting ? `it cites another part of Victor's Saga; cite ${sagaCite} only` : "it quotes Victor's Saga; don't quote it in this line");
