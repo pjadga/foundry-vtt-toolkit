@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   fitSize, colorMask, edgeMask, contrastMask, removeText, closeGaps, removeSmall, components, traceOutlines, simplify, simplifyLoop,
-  loopSegments, pillarBox, detectWalls, detectLights, lightCircles, scaled, toScene, wallData, lightData, edgeThreshold
+  loopSegments, pillarBox, detectWalls, detectAll, detectLights, lightCircles, scaled, toScene, wallData, lightData, edgeThreshold
 } from "../module/scripts/walls/detect.mjs";
 
 /** A test image filled with `bg`, painted by `paint(x, y)` returning a colour or null. */
@@ -149,7 +149,7 @@ test("contrastMask keeps a room's edge and drops grid lines and text inside it",
   assert.ok(sides[75 * 200 + 40] || sides[75 * 200 + 39] || sides[75 * 200 + 41]);
 });
 
-test("a free-standing pillar becomes a cross of two walls", () => {
+test("a free-standing pillar becomes an X of two walls", () => {
   // A round dark pillar (radius 5 at 50, 40) on a light floor.
   const map = image(100, 80, (x, y) => (Math.hypot(x - 50, y - 40) <= 5 ? [20, 20, 20] : null));
   const byColour = { mode: "color", color: [0, 0, 0], range: 15, close: 0, minArea: 10, minLength: 2, detail: 0.5 };
@@ -157,9 +157,12 @@ test("a free-standing pillar becomes a cross of two walls", () => {
   const cross = detectWalls(map, { ...byColour, pillar: 14 });
   assert.ok(outline.length >= 6, `${outline.length} walls round it`);
   assert.equal(cross.length, 2);
-  const [h, v] = cross;
-  assert.ok(h[1] === h[3] && Math.abs(h[1] - 40.5) <= 1 && h[2] - h[0] >= 9);
-  assert.ok(v[0] === v[2] && Math.abs(v[0] - 50.5) <= 1 && v[3] - v[1] >= 9);
+  // An X: both diagonals cross at the pillar's centre and span most of it.
+  for (const [x1, y1, x2, y2] of cross) {
+    assert.ok(Math.abs((x1 + x2) / 2 - 50.5) <= 1 && Math.abs((y1 + y2) / 2 - 40.5) <= 1);
+    assert.ok(Math.abs(x2 - x1) >= 6 && Math.abs(y2 - y1) >= 6 && Math.abs(Math.abs(x2 - x1) - Math.abs(y2 - y1)) < 1);
+  }
+  assert.ok(Math.sign(cross[0][3] - cross[0][1]) !== Math.sign(cross[1][3] - cross[1][1]), "one each way");
   // Traced by its edges it is a ring: still one cross, the hole inside it dropped.
   assert.equal(detectWalls(map, { mode: "edges", smoothing: 0, minArea: 10, minLength: 2, pillar: 18 }).length, 2);
   // Too big to be a pillar: outlined as usual.
@@ -182,6 +185,46 @@ test("removeText drops lettering and keeps walls and lone pillars", () => {
   assert.equal(at(93, 43), 1, "lone pillar kept");
   assert.equal(at(63, 63) && at(83, 63), 1, "spaced pillars kept");
   assert.equal(removeText(mask, w, h, 0), mask, "0 turns it off");
+});
+
+test("two passes: rooms first, then the small things inside them", () => {
+  // A room with a thick dark wall, two round pillars and a short wall stub inside.
+  const map = image(200, 150, (x, y) => {
+    const inner = x >= 30 && x < 170 && y >= 25 && y < 125;
+    const outer = x >= 22 && x < 178 && y >= 17 && y < 133;
+    if (outer && !inner) return [20, 20, 20];
+    if (Math.hypot(x - 70, y - 60) <= 5 || Math.hypot(x - 130, y - 60) <= 5) return [20, 20, 20];
+    if (x >= 95 && x < 115 && y >= 95 && y < 99) return [20, 20, 20];
+    return null;
+  });
+  const o = { mode: "color", color: [0, 0, 0], range: 15, close: 1, minArea: 60, minLength: 4, detail: 1, pillar: 14, text: 0, detailSize: 30, detailMin: 8 };
+  const one = detectAll(map, { ...o, details: false });
+  const two = detectAll(map, { ...o, details: true });
+  assert.equal(one.details.length, 0);
+  // Rooms pass: only the room's two outlines, no small things.
+  assert.ok(two.walls.length >= 8 && two.walls.length <= 10, JSON.stringify(two.walls));
+  assert.ok(two.walls.every(([x1, y1, x2, y2]) => [x1, x2].some(x => x <= 31 || x >= 169) || [y1, y2].some(y => y <= 26 || y >= 124)));
+  // Details pass: a cross per pillar and the stub's outline.
+  const cross = (cx, cy) => two.details.filter(([x1, y1, x2, y2]) => Math.abs((x1 + x2) / 2 - cx) < 2 && Math.abs((y1 + y2) / 2 - cy) < 2);
+  assert.equal(cross(70.5, 60.5).length, 2);
+  assert.equal(cross(130.5, 60.5).length, 2);
+  assert.ok(two.details.some(([x1, y1, x2, y2]) => Math.abs(y1 - y2) < 1 && Math.min(x1, x2) <= 96 && Math.max(x1, x2) >= 114), "the stub is walled");
+  assert.equal(detectWalls(map, { ...o, details: true }).length, one.walls.length, "detectWalls is the one-pass result");
+});
+
+test("a pillar's X sits on the pillar, not on its soft shadow", () => {
+  // A dark pillar (radius 5 at 60, 50) with a soft shadow fading out to the lower right.
+  const map = image(140, 110, (x, y) => {
+    if (Math.hypot(x - 60, y - 50) <= 5) return [30, 30, 30];
+    const d = Math.hypot(x - 66, y - 56);
+    if (d <= 10) { const v = 120 + d * 6; return [v, v, v]; }
+    return null;
+  });
+  const { details } = detectAll(map, { mode: "edges", details: true, detailContrast: 65, detailSize: 40, detailMin: 8, minArea: 500, pillar: 40, crossSize: 100, text: 0, minLength: 2 });
+  assert.equal(details.length, 2, JSON.stringify(details));
+  for (const [x1, y1, x2, y2] of details) {
+    assert.ok(Math.abs((x1 + x2) / 2 - 60.5) <= 1.5 && Math.abs((y1 + y2) / 2 - 50.5) <= 1.5, JSON.stringify(details));
+  }
 });
 
 test("detectLights ignores white spots such as labels", () => {

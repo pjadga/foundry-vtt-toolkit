@@ -384,5 +384,16 @@
   "FVTK.AutoWalls.Pillar": "Pillars as crosses",
   "FVTK.AutoWalls.PillarHint": "A free-standing round or square shape up to this many pixels across (a pillar, statue or boulder) gets a cross of two walls instead of a full outline: it still blocks sight, with far fewer walls. 0 traces them in full.",
   "FVTK.AutoWalls.Text": "Ignore text up to",
-  "FVTK.AutoWalls.TextHint": "Words, letters and numbers no taller than this many pixels are left out: small marks lying close together are lettering, not walls. Raise it for big labels; 0 keeps them."
+  "FVTK.AutoWalls.TextHint": "Words, letters and numbers no taller than this many pixels are left out: small marks lying close together are lettering, not walls. Raise it for big labels; 0 keeps them.",
+  "FVTK.AutoWalls.Details": "Small details (second pass)",
+  "FVTK.AutoWalls.DetailsHint": "Walls in two passes: the settings above find rooms and halls, then a second pass walls the small dark shapes inside them (pillars, statues, short walls, furniture), shown in blue. It reads shapes darker than the floor, whatever the walls' mode.",
+  "FVTK.AutoWalls.DetailSize": "Details up to",
+  "FVTK.AutoWalls.DetailSizeHint": "The largest thing, in pixels across, the second pass walls. Anything bigger is left to the rooms pass.",
+  "FVTK.AutoWalls.DetailMin": "Smallest detail",
+  "FVTK.AutoWalls.DetailMinHint": "Details smaller than this many pixels in area are left out (specks, cracks, floor texture).",
+  "FVTK.AutoWalls.FoundDetails": "({details} of them small details)",
+  "FVTK.AutoWalls.DetailContrast": "Detail contrast",
+  "FVTK.AutoWalls.DetailContrastHint": "How easily the second pass picks out shapes darker than the floor round them. Raise it if pillars or furniture are missed; lower it if floor texture and rubble get walls.",
+  "FVTK.AutoWalls.CrossSize": "Cross size",
+  "FVTK.AutoWalls.CrossSizeHint": "How far a pillar's X reaches, as a percent of the shape found (which includes its shadow). 100 runs corner to corner."
 }

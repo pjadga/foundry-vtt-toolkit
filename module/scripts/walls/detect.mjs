@@ -20,6 +20,11 @@ export const DEFAULTS = Object.freeze({
   contrast: 12, // 0..100: how different the two sides of an edge must look, for "contrast"
   reach: 4, // how far (pixels) to either side of an edge its sides are read, for "contrast"
   text: 10, // lettering: pieces up to this size lying close together are dropped (0: off)
+  details: false, // a second pass for small things inside the rooms
+  detailSize: 40, // the details pass takes pieces up to this wide; the rooms pass leaves them
+  detailMin: 12, // and at least this many pixels in area
+  detailContrast: 65, // 0..100: how much darker than the floor round it a detail must be
+  crossSize: 70, // a pillar's X spans this percent of its shape
   pillar: 12, // a small round or square shape up to this wide becomes a cross of two walls (0: off)
   sensitivity: 50, // 0..100: higher finds fainter edges
   smoothing: 1, // blur radius in pixels before finding edges
@@ -61,6 +66,8 @@ export function scaled(options, image) {
     minLength: o.minLength * k,
     pillar: o.pillar * k,
     text: o.text * k,
+    detailSize: o.detailSize * k,
+    detailMin: o.detailMin * k * k,
     margin: o.margin * k,
     lightMin: o.lightMin * k * k,
     lightMax: o.lightMax * k * k,
@@ -390,6 +397,31 @@ export function simplifyLoop(loop, epsilon) {
   return points;
 }
 
+/**
+ * Where the pillar itself sits in a box found round it and its shadow: the box of the sharpest edges
+ * there (at least half the strongest), since a pillar's outline is crisp and its shadow soft.
+ * `strength` is `edgeStrength` of the image. Returns the box unchanged when nothing stands out.
+ */
+export function sharpBox(strength, width, height, box) {
+  const x0 = Math.max(0, Math.floor(box.minX) - 1), x1 = Math.min(width - 1, Math.ceil(box.maxX));
+  const y0 = Math.max(0, Math.floor(box.minY) - 1), y1 = Math.min(height - 1, Math.ceil(box.maxY));
+  let top = 0;
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) top = Math.max(top, strength[y * width + x]);
+  if (!top) return box;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) {
+      if (strength[y * width + x] < top / 2) continue;
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+  }
+  if (maxX - minX < 2 || maxY - minY < 2) return box;
+  return { minX, minY, maxX: maxX + 1, maxY: maxY + 1 };
+}
+
 /** Twice the signed area of a loop: positive for an outer edge as traced, negative for a hole. */
 function signedArea(loop) {
   let sum = 0;
@@ -422,10 +454,10 @@ export function pillarBox(loop, size) {
 /**
  * Wall segments ([x1, y1, x2, y2]) along each simplified loop, without the short ones and those
  * lying along the image's own border. A pillar (see `pillarBox`, up to `pillar` pixels across)
- * becomes a cross of two walls through its middle instead of an outline, and the small hole inside
+ * becomes an X of two walls through its middle instead of an outline, and the small hole inside
  * a traced pillar ring is dropped.
  */
-export function loopSegments(loops, { width, height, minLength = DEFAULTS.minLength, margin = DEFAULTS.margin, detail = DEFAULTS.detail, avoid = [], pillar = 0 } = {}) {
+export function loopSegments(loops, { width, height, minLength = DEFAULTS.minLength, margin = DEFAULTS.margin, detail = DEFAULTS.detail, avoid = [], pillar = 0, crossSize = DEFAULTS.crossSize, refine = null } = {}) {
   // A torch's glow touching a wall joins the wall's outline: points inside a light's circle are
   // left out, so the wall runs straight past it (and a glow on its own leaves no loop at all).
   const outside = point => !avoid.some(c => Math.hypot(point[0] - c.x, point[1] - c.y) < c.r);
@@ -435,12 +467,16 @@ export function loopSegments(loops, { width, height, minLength = DEFAULTS.minLen
     (a[0] >= width - margin && b[0] >= width - margin) || (a[1] >= height - margin && b[1] >= height - margin);
   const segments = [];
   for (const loop of loops) {
-    const box = pillarBox(loop, pillar);
+    let box = pillarBox(loop, pillar);
+    if (box && refine) box = refine(box);
     if (box) {
       // The inside of a pillar's outline, or a speck too small for any wall (as before crosses).
       if (signedArea(loop) < 0 || Math.max(box.maxX - box.minX, box.maxY - box.minY) < minLength) continue;
+      // An X across its box, `crossSize` percent of it: the box takes in the pillar's shadow.
       const cx = (box.minX + box.maxX) / 2, cy = (box.minY + box.maxY) / 2;
-      segments.push([box.minX, cy, box.maxX, cy], [cx, box.minY, cx, box.maxY]);
+      const k = Math.min(100, Math.max(10, crossSize)) / 200;
+      const hx = (box.maxX - box.minX) * k, hy = (box.maxY - box.minY) * k;
+      segments.push([cx - hx, cy - hy, cx + hx, cy + hy], [cx - hx, cy + hy, cx + hx, cy - hy]);
       continue;
     }
     const points = simplifyLoop(loop, detail);
@@ -454,21 +490,89 @@ export function loopSegments(loops, { width, height, minLength = DEFAULTS.minLen
   return segments;
 }
 
-/** The mask of what counts as wall, from the options. */
+/** The raw mask for the mode: edges, edges between different areas, or one colour. */
+function modeMask(image, o) {
+  return o.mode === "color" ? colorMask(image, o.color, o.range) : o.mode === "contrast" ? contrastMask(image, o) : edgeMask(image, o);
+}
+
+/**
+ * The mask with only its pieces no bigger than `size` pixels either way (`small` true), or only
+ * the bigger ones (`small` false).
+ */
+export function bySize(mask, width, height, size, small) {
+  const { labels, groups } = components(mask, width, height);
+  const fits = groups.map(g => Math.max(g.maxX - g.minX, g.maxY - g.minY) + 1 <= size);
+  const out = new Uint8Array(mask.length);
+  for (let i = 0; i < mask.length; i++) if (mask[i] && fits[labels[i]] === small) out[i] = 1;
+  return out;
+}
+
+/**
+ * The mask of what counts as wall, from the options. With `details` on this is the rooms pass:
+ * pieces no bigger than `detailSize` are left to `detailMask`.
+ */
 export function wallMask(image, options = {}) {
   const o = { ...DEFAULTS, ...options };
   const { width, height } = image;
-  let mask = o.mode === "color" ? colorMask(image, o.color, o.range) : o.mode === "contrast" ? contrastMask(image, o) : edgeMask(image, o);
-  mask = removeText(mask, width, height, o.text);
+  let mask = removeText(modeMask(image, o), width, height, o.text);
   mask = closeGaps(mask, width, height, o.close);
-  return removeSmall(mask, width, height, o.minArea);
+  mask = removeSmall(mask, width, height, o.minArea);
+  return o.details ? bySize(mask, width, height, o.detailSize, false) : mask;
 }
 
-/** Wall segments in image pixels. */
-export function detectWalls(image, options = {}) {
+/**
+ * Pixels clearly darker than the floor around them (its average over `radius` pixels), with lines
+ * one or two pixels thin (grid lines, hatching) opened away and what's left filled in: pillars,
+ * statues and furniture, which are drawn as solid shapes and shadows, whatever colour the walls are.
+ */
+export function darkMask(image, { sensitivity = DEFAULTS.sensitivity, radius = 20 } = {}) {
+  const { width, height } = image;
+  const gray = grayscale(image);
+  const around = blur(gray, width, height, Math.max(2, Math.round(radius)));
+  const threshold = 20 + (100 - sensitivity) * 0.4;
+  let mask = new Uint8Array(width * height);
+  for (let i = 0; i < mask.length; i++) if (around[i] - gray[i] > threshold) mask[i] = 1;
+  mask = dilate(erode(mask, width, height, 1), width, height, 1);
+  return closeGaps(mask, width, height, 2);
+}
+
+/**
+ * The details pass: `darkMask` (at `detailContrast`), whatever the rooms pass reads, since a pillar or statue is rarely
+ * the walls' colour. It keeps only pieces no bigger than `detailSize` (pillars, statues, short
+ * walls, furniture) and at least `detailMin` pixels in area, without lettering, and away from the
+ * rooms pass's walls (`rooms`, its mask).
+ */
+export function detailMask(image, rooms, options = {}) {
   const o = { ...DEFAULTS, ...options };
-  const mask = wallMask(image, o);
-  return loopSegments(traceOutlines(mask, image.width, image.height), { width: image.width, height: image.height, minLength: o.minLength, margin: o.margin, detail: o.detail, avoid: o.avoid ?? [], pillar: o.pillar });
+  const { width, height } = image;
+  let mask = darkMask(image, { sensitivity: o.detailContrast, radius: o.detailSize / 2 });
+  mask = bySize(mask, width, height, o.detailSize, true);
+  mask = removeSmall(removeText(mask, width, height, o.text), width, height, o.detailMin);
+  const near = dilate(rooms, width, height, Math.max(2, o.close + 1));
+  for (let i = 0; i < mask.length; i++) if (near[i]) mask[i] = 0;
+  return mask;
+}
+
+/** Wall segments in image pixels; see `detectAll` for the details pass too. */
+export function detectWalls(image, options = {}) {
+  return detectAll(image, { ...options, details: false }).walls;
+}
+
+/**
+ * Both passes: `walls` along rooms and halls, and with `details` on, `details`: the small
+ * things inside them, traced finely, with pillars as crosses.
+ */
+export function detectAll(image, options = {}) {
+  const o = { ...DEFAULTS, ...options };
+  const { width, height } = image;
+  const rooms = wallMask(image, o);
+  const common = { width, height, margin: o.margin, avoid: o.avoid ?? [] };
+  const walls = loopSegments(traceOutlines(rooms, width, height), { ...common, minLength: o.minLength, detail: o.detail, pillar: o.details ? 0 : o.pillar, crossSize: o.crossSize });
+  if (!o.details) return { walls, details: [] };
+  const fine = detailMask(image, rooms, o);
+  const strength = edgeStrength(grayscale(image), width, height);
+  const details = loopSegments(traceOutlines(fine, width, height), { ...common, minLength: Math.max(1, o.minLength / 3), detail: Math.max(0.5, o.detail / 2), pillar: o.pillar, crossSize: o.crossSize, refine: box => sharpBox(strength, width, height, box) });
+  return { walls, details };
 }
 
 /** Circles round found lights that walls should skip: the bright core and its glow. */

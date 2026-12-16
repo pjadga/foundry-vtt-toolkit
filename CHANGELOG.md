@@ -35,7 +35,11 @@ The module's version is set from the git tag when a release is published.
   - **Edges between different areas** keeps only edges whose two sides look different, so grid
     lines, text and floor patterns drop out.
   - **Ignore text up to:** words, letters and numbers on the map get no walls.
-  - **Pillars as crosses:** a free-standing pillar gets two crossing walls instead of an outline.
+  - **Small details (second pass):** rooms and halls first, then the small dark shapes inside
+    them (pillars, statues, short walls, furniture), with **Detail contrast**, **Details up to**
+    and **Smallest detail**.
+  - **Pillars as crosses:** a free-standing pillar gets an X of two walls instead of an
+    outline; **Cross size** sets how far it reaches.
   - The preview zooms (scroll), pans (drag) and fits again (double-click).
   - Walls run straight past a torch's glow instead of round it, and white spots such as labels
     aren't lights.

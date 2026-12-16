@@ -1,5 +1,5 @@
 import { zoomAt } from "../images/prompts.mjs";
-import { DEFAULTS, RESOLUTIONS, fitSize, scaled, detectWalls, detectLights, lightCircles, wallData, lightData } from "./detect.mjs";
+import { DEFAULTS, RESOLUTIONS, fitSize, scaled, detectAll, detectLights, lightCircles, wallData, lightData } from "./detect.mjs";
 
 /**
  * Auto walls: finds walls and lights in the viewed scene's background image (see detect.mjs), shows
@@ -114,7 +114,10 @@ class AutoWalls extends foundry.applications.api.ApplicationV2 {
           <div class="fvtk-aw-color" ${o.mode === "color" ? "" : "hidden"}>
             <label class="fvtk-aw-row" data-tooltip="${escape(t("ColorHint"))}"><span>${t("Color")}</span><input type="color" name="color" value="${rgbToHex(o.color)}"></label>
             ${slider("Range", 1, 60)}</div>
-          ${slider("Close", 0, 6)}${slider("MinArea", 0, 1000, 10)}${slider("Detail", 0.5, 8, 0.5)}${slider("MinLength", 2, 40)}${slider("Text", 0, 30)}${slider("Pillar", 0, 40)}
+          ${slider("Close", 0, 6)}${slider("MinArea", 0, 1000, 10)}${slider("Detail", 0.5, 8, 0.5)}${slider("MinLength", 2, 40)}${slider("Text", 0, 30)}
+        </fieldset>
+        <fieldset><legend><label data-tooltip="${escape(t("DetailsHint"))}"><input type="checkbox" name="details" ${o.details ? "checked" : ""}> ${t("Details")}</label></legend>
+          ${slider("DetailContrast", 0, 100)}${slider("DetailSize", 10, 120, 5)}${slider("DetailMin", 2, 80)}${slider("Pillar", 0, 40)}${slider("CrossSize", 20, 100, 5)}
         </fieldset>
         <fieldset><legend><label><input type="checkbox" name="lights" ${o.lights ? "checked" : ""}> ${t("Lights")}</label></legend>
           ${slider("Brightness", 60, 100)}
@@ -222,7 +225,7 @@ class AutoWalls extends foundry.applications.api.ApplicationV2 {
 
   #changed(event) {
     const input = event.target;
-    const keys = { minarea: "minArea", minlength: "minLength" };
+    const keys = { minarea: "minArea", minlength: "minLength", detailsize: "detailSize", detailmin: "detailMin", detailcontrast: "detailContrast", crosssize: "crossSize" };
     const key = keys[input.name] ?? input.name;
     if (input.type === "checkbox") this.settings[key] = input.checked;
     else if (input.type === "color") this.settings[key] = hexToRgb(input.value);
@@ -251,13 +254,17 @@ class AutoWalls extends foundry.applications.api.ApplicationV2 {
     // Lights first: walls skip their glow, or a torch by a wall gets walled round.
     const options = scaled(this.settings, this.image);
     this.lights = this.settings.lights ? detectLights(this.image, options) : [];
-    this.walls = detectWalls(this.image, { ...options, avoid: lightCircles(this.lights) });
+    const found = detectAll(this.image, { ...options, avoid: lightCircles(this.lights) });
+    this.rooms = found.walls;
+    this.details = found.details;
+    this.walls = [...found.walls, ...found.details];
     this.#draw();
     const count = this.element.querySelector(".fvtk-aw-count");
     const tooMany = this.walls.length > MAX_WALLS;
     const many = !tooMany && this.walls.length > MANY_WALLS;
     const note = tooMany ? ` ${t("TooMany", { max: MAX_WALLS })}` : many ? ` ${t("ManyWalls")}` : "";
-    count.textContent = `${t("Found", { walls: this.walls.length, lights: this.lights.length, ms: Math.round(performance.now() - started) })}${note}`;
+    const small = this.details.length ? ` ${t("FoundDetails", { details: this.details.length })}` : "";
+    count.textContent = `${t("Found", { walls: this.walls.length, lights: this.lights.length, ms: Math.round(performance.now() - started) })}${small}${note}`;
     count.classList.toggle("fvtk-aw-warn", tooMany || many);
     this.element.querySelector('[data-action="apply"]').disabled = tooMany || !(this.walls.length || this.lights.length);
   }
@@ -291,13 +298,16 @@ class AutoWalls extends foundry.applications.api.ApplicationV2 {
     // Image pixels per screen pixel.
     const scale = 1 / s;
     ctx.lineWidth = 2 * scale;
-    ctx.strokeStyle = "#ff3b30";
-    ctx.beginPath();
-    for (const [x1, y1, x2, y2] of this.walls) {
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x2, y2);
+    // Rooms and halls in red, the details pass in blue.
+    for (const [segments, colour] of [[this.rooms ?? [], "#ff3b30"], [this.details ?? [], "#32d2ff"]]) {
+      ctx.strokeStyle = colour;
+      ctx.beginPath();
+      for (const [x1, y1, x2, y2] of segments) {
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+      }
+      ctx.stroke();
     }
-    ctx.stroke();
     ctx.fillStyle = "#ffd60a";
     const dot = 3 * scale;
     for (const [px, py] of this.walls.flatMap(([x1, y1, x2, y2]) => [[x1, y1], [x2, y2]])) ctx.fillRect(px - dot / 2, py - dot / 2, dot, dot);

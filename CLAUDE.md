@@ -141,8 +141,11 @@ set and unset pixels, linked into loops, holes included), `simplifyLoop` (Dougla
 canvas; pixel settings are given at `BASE_SIZE` 1024 and `scaled` to the image. Modes: edges,
 `contrastMask` (edge kept when the blurred colour `reach` px either side differs by `contrast`), colour.
 Lights are found first and `lightCircles` passed as `avoid`, so walls bridge past a glow. `removeText` drops small pieces lying within half their size of another (lettering)
-before gaps are closed. `pillarBox`
-turns small compact loops into a cross (outer loops only; holes, negative `signedArea`, dropped).
+before gaps are closed. Two passes (`detectAll`, setting `details`): `wallMask` leaves pieces up to `detailSize` (`bySize`),
+then `detailMask` reads `darkMask` (darker than a blur round it, opened to drop 1-px grid lines,
+then closed) at `detailContrast`, away from the rooms' walls. `detectWalls` is one pass. `pillarBox`
+turns small compact loops into an X (`crossSize` percent of the box; in the details pass the box is
+narrowed by `sharpBox` to the crisp edges, so the X skips the pillar's soft shadow) (outer loops only; holes, negative `signedArea`, dropped).
 Preview: map canvas transformed by `zoomAt`, walls on a screen-sized overlay canvas. Frame from `scene.dimensions`
 plus the background offset. Created walls and lights carry flag `autoWalls`; a rerun deletes only
 those. Options are kept in the scene flag `autoWallsOptions`. Opened from the Scenes tab's Toolkit

@@ -291,7 +291,11 @@ yellow. Change a setting and the preview updates:
 | Straightness | Higher gives fewer, straighter walls. |
 | Shortest wall | Leaves out very short wall segments. |
 | Ignore text up to | Words, letters and numbers up to this size are left out: small marks lying close together are lettering, not walls. Raise it for big labels; 0 keeps them. |
-| Pillars as crosses | A free-standing round or square shape up to this size (a pillar, statue or boulder) gets a cross of two walls instead of a full outline: it still blocks sight, with far fewer walls. 0 traces them in full. |
+| Small details (second pass) | Walls in two passes. The settings above find rooms and halls (red); a second pass then walls the small dark shapes inside them, such as pillars, statues, short walls and furniture (blue). It reads shapes darker than the floor round them, whatever **Find walls by** is set to. |
+| Detail contrast | Second pass: raise it if pillars or furniture are missed, lower it if floor texture and rubble get walls. |
+| Details up to, Smallest detail | Second pass: the largest thing it walls (bigger is left to the rooms pass) and the smallest, in area. |
+| Pillars as crosses | A free-standing round or square shape up to this size (a pillar, statue or boulder) gets an X of two walls instead of a full outline: it still blocks sight, with far fewer walls. 0 traces them in full. |
+| Cross size | How far a pillar's X reaches, as a percent of the shape found (which includes its shadow); 100 runs corner to corner. |
 | Lights, Brightness | Small bright, coloured spots (torches, lamps, braziers) become lights; white spots such as labels don't. Raise brightness if pale floor is picked up. |
 
 Click **Apply** to add them: normal walls, and lights with a gentle torch flicker in the spot's own
@@ -663,6 +667,9 @@ starting `foundry-vtt-toolkit |`.
   round it; so do room numbers drawn inside circles. On a whole dungeon
   complex expect thousands of walls: past 6,000 it warns that Foundry may slow down, and more than
   20,000 can't be applied.
+- The second pass reads dark shapes only: a pillar drawn lighter than the floor, or one shaded
+  so only its dark side stands out, is missed or walled along that side. Rubble in caves gets
+  walls too; raise **Smallest detail**.
 - Edges between different areas misses walls drawn as a thin line between two similar floors, and
   on maps where floor and rock are the same grey; use Wall colour there.
 
