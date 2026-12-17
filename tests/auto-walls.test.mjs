@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   fitSize, colorMask, edgeMask, contrastMask, removeText, closeGaps, removeSmall, components, traceOutlines, simplify, simplifyLoop,
-  loopSegments, pillarBox, detectWalls, detectAll, detectLights, lightCircles, scaled, toScene, wallData, lightData, edgeThreshold
+  loopSegments, pillarBox, detectWalls, detectAll, detectLights, lightCircles, scaled, toScene, wallData, lightData, edgeThreshold, edgeFactor
 } from "../module/scripts/walls/detect.mjs";
 
 /** A test image filled with `bg`, painted by `paint(x, y)` returning a colour or null. */
@@ -272,4 +272,32 @@ test("toScene, wallData and lightData place things on the scene's background", (
   const [light] = lightData([{ x: 100, y: 100, radius: 3, color: "#ffcc88" }], frame, size, { distance: 5, flag });
   assert.deepEqual([light.x, light.y, light.config.bright, light.config.dim, light.config.color], [700, 450, 10, 20, "#ffcc88"]);
   assert.equal(light.flags, flag);
+});
+
+test("thin wall lines give walls at Fine detail as well as at Normal", () => {
+  // A plan of rooms with thin dark walls on light floor, read at the Normal and Fine sizes: the
+  // lines are 3 pixels at Normal and 6 at Fine, as when one map is read at either size.
+  const plan = size => {
+    // A 4 × 2 block of rooms inside a margin, like one floor of a plan.
+    const width = size, height = Math.round(size * 0.7), cell = Math.round(size / 8), m = cell;
+    const data = new Uint8ClampedArray(width * height * 4);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const lw = Math.round(size / 680);
+        const inside = x >= m && x < m + 4 * cell + lw && y >= m && y < m + 2 * cell + lw;
+        const line = inside && ((x - m) % cell < lw || (y - m) % cell < lw);
+        const v = line ? 40 : 200;
+        data.set([v, v, v, 255], (y * width + x) * 4);
+      }
+    }
+    return { width, height, data };
+  };
+  for (const size of [2048, 4096]) {
+    const image = plan(size);
+    const { walls } = detectAll(image, scaled({ mode: "edges" }, image));
+    assert.ok(walls.length >= 8, `${size}: ${walls.length} walls`);
+  }
+  assert.equal(edgeFactor(1, 2), 1, "Normal is unchanged");
+  assert.ok(Math.abs(edgeFactor(1, 4) - 5 / 9) < 1e-9);
+  assert.equal(edgeFactor(1, 1), 1, "never raised");
 });

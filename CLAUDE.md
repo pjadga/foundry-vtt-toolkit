@@ -138,7 +138,9 @@ set and unset pixels, linked into loops, holes included), `simplifyLoop` (Dougla
 (drops short ones and the image border), `detectLights` (bright components, merged), `wallData` /
 `lightData` mapped onto the scene by `toScene`). `auto-walls.mjs`: ApplicationV2 preview window
 (`fvtk-auto-walls`), image read at the Detail size (`RESOLUTIONS`, default `WORK_SIZE` 2048) through a
-canvas; pixel settings are given at `BASE_SIZE` 1024 and `scaled` to the image. Modes: edges,
+canvas; pixel settings are given at `BASE_SIZE` 1024 and `scaled` to the image (`edgeFactor` lowers
+the edge threshold when the scaled blur is wider than at Normal, since a wider blur weakens every
+edge per pixel; without it Fine found nothing on thin-line plans). Modes: edges,
 `contrastMask` (edge kept when the blurred colour `reach` px either side differs by `contrast`), colour.
 Lights are found first and `lightCircles` passed as `avoid`, so walls bridge past a glow. `removeText` drops small pieces lying within half their size of another (lettering)
 before gaps are closed. Two passes (`detectAll`, setting `details`): `wallMask` leaves pieces up to `detailSize` (`bySize`),

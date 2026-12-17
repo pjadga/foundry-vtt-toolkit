@@ -59,10 +59,12 @@ export function fitSize(width, height, max = WORK_SIZE) {
 export function scaled(options, image) {
   const o = { ...DEFAULTS, ...options };
   const k = Math.max(image.width, image.height) / BASE_SIZE;
+  const smoothing = Math.round(o.smoothing * k);
   return {
     ...o,
     close: Math.round(o.close * k),
-    smoothing: Math.round(o.smoothing * k),
+    smoothing,
+    edgeFactor: edgeFactor(o.smoothing, smoothing),
     reach: Math.max(2, Math.round(o.reach * k)),
     minArea: o.minArea * k * k,
     detail: o.detail * k,
@@ -127,15 +129,25 @@ export function edgeStrength(gray, width, height) {
 }
 
 /** The edge strength a pixel needs to count, from a 0..100 sensitivity. */
+/**
+ * How much lower the edge threshold is when the blur is wider than at the default Detail: a wider
+ * blur spreads a thin line's edge over more pixels, so each is weaker (about 1 / the blur's width),
+ * and at Fine every thin wall line fell below the threshold. Never raises it.
+ */
+export function edgeFactor(smoothing, scaledSmoothing) {
+  const normal = Math.round(smoothing * (WORK_SIZE / BASE_SIZE));
+  return Math.min(1, (2 * normal + 1) / (2 * scaledSmoothing + 1));
+}
+
 export function edgeThreshold(sensitivity) {
   return 15 + (100 - Math.min(100, Math.max(0, sensitivity))) * 2.5;
 }
 
 /** Pixels on a strong edge. */
-export function edgeMask(image, { sensitivity = DEFAULTS.sensitivity, smoothing = DEFAULTS.smoothing } = {}) {
+export function edgeMask(image, { sensitivity = DEFAULTS.sensitivity, smoothing = DEFAULTS.smoothing, edgeFactor = 1 } = {}) {
   const { width, height } = image;
   const strength = edgeStrength(blur(grayscale(image), width, height, smoothing), width, height);
-  const threshold = edgeThreshold(sensitivity);
+  const threshold = edgeThreshold(sensitivity) * edgeFactor;
   const mask = new Uint8Array(width * height);
   for (let i = 0; i < mask.length; i++) mask[i] = strength[i] >= threshold ? 1 : 0;
   return mask;
@@ -147,10 +159,10 @@ export function edgeMask(image, { sensitivity = DEFAULTS.sensitivity, smoothing 
  * rock on the other) passes; grid lines, text and texture, with the same floor on both sides, don't.
  * `contrast` 0..100 is how different the sides must be, `reach` how far out (pixels) they are read.
  */
-export function contrastMask(image, { sensitivity = DEFAULTS.sensitivity, smoothing = DEFAULTS.smoothing, contrast = DEFAULTS.contrast, reach = DEFAULTS.reach } = {}) {
+export function contrastMask(image, { sensitivity = DEFAULTS.sensitivity, smoothing = DEFAULTS.smoothing, contrast = DEFAULTS.contrast, reach = DEFAULTS.reach, edgeFactor = 1 } = {}) {
   const { width, height, data } = image;
   const gray = blur(grayscale(image), width, height, smoothing);
-  const threshold = edgeThreshold(sensitivity);
+  const threshold = edgeThreshold(sensitivity) * edgeFactor;
   const sideBlur = Math.max(1, Math.round(reach / 2));
   const channels = [0, 1, 2].map(c => {
     const values = new Float32Array(width * height);

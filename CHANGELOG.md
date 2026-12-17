@@ -339,6 +339,10 @@ music and a GM Assistant.
 
 From end-to-end testing:
 
+- **Auto walls:** at **Detail** Fine, Edges and Edges between different areas found no walls on
+  maps drawn with thin wall lines (a crisp floor plan): the wider blur at Fine weakened each line's
+  edge below the threshold. The threshold now drops with the blur, so Fine reads them as Normal does.
+
 - **Scene images:** Pollinations' free limit (one image per 45 seconds, `402 FREE_LIMIT`) is waited
   out instead of failing. A failed upload no longer records a missing image path.
 - **Image review:** the window keeps your cursor while it updates, unticked images aren't generated,
