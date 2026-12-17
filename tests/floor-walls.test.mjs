@@ -183,3 +183,69 @@ test("applyFixes overrides the floor read from the map, square by square", () =>
   assert.equal(applyFixes(floor, new Map()), floor);
   assert.deepEqual([...floor], [1, 1, 0, 0], "the original is left alone");
 });
+
+test("detectGrid places the grid by the faint lines on the floor, not thick walls beside them", () => {
+  // Squares of 20 px. Faint grid lines (6 darker) at multiples of 20; thick black walls, 5 px wide,
+  // on the same spacing but centred 7 px off the grid, in broken runs like a maze.
+  const size = 20, width = 401, height = 401;
+  const data = new Uint8ClampedArray(width * height * 4);
+  const wall = t => t % size >= 5 && t % size < 10;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      let v = x % size === 0 || y % size === 0 ? 118 : 124;
+      if ((wall(x) && (Math.floor(y / size) + Math.floor(x / size)) % 3 === 0) || (wall(y) && (Math.floor(x / size) * 2 + Math.floor(y / size)) % 3 === 1)) v = 30;
+      data.set([v, v, v, 255], (y * width + x) * 4);
+    }
+  }
+  const grid = detectGrid({ width, height, data }, { min: 8, max: 40 });
+  assert.ok(Math.abs(grid.size - size) < 0.3, `size ${grid.size}`);
+  const off = t => Math.min(t % size, size - (t % size));
+  assert.ok(off(grid.x) <= 1 && off(grid.y) <= 1, `offset ${grid.x}, ${grid.y}`);
+});
+
+test("classifySquares reads a faint grid, a few grey levels darker than textured floor", () => {
+  // Floor 124 with ±2 noise, grid lines 5 darker every 16 px; a black block of rock in one corner.
+  const size = 16, width = 321, height = 241;
+  const data = new Uint8ClampedArray(width * height * 4);
+  let seed = 7;
+  const noise = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648) * 4 - 2;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      let v = (x % size === 0 || y % size === 0 ? 119 : 124) + noise();
+      if (x < 96 && y < 64) v = 40 + noise();
+      data.set([v, v, v, 255], (y * width + x) * 4);
+    }
+  }
+  const squares = classifySquares({ width, height, data }, { size, x: 0, y: 0 });
+  let floor = 0, rock = 0;
+  for (let r = 0; r < squares.rows; r++) {
+    for (let c = 0; c < squares.cols; c++) {
+      const f = squares.floor[r * squares.cols + c];
+      if (c < 6 && r < 4) rock += f;
+      else floor += f;
+    }
+  }
+  assert.equal(rock, 0, "rock isn't floor");
+  assert.ok(floor >= squares.cols * squares.rows - 24 - 4, `floor ${floor}`);
+});
+
+test("thick wall lines between floor squares become walls, and stop a room pick", () => {
+  // Floor 124 with grid lines 5 darker every 16 px, 10 × 6 squares. A thick dark wall (6 px, grey 60)
+  // runs down the line at x = 80 (between columns 4 and 5) for rows 0–5, so the left and right
+  // halves are separate rooms.
+  const size = 16, width = 161, height = 97;
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      let v = x % size === 0 || y % size === 0 ? 119 : 124;
+      if (x >= 75 && x <= 80) v = 60;
+      data.set([v, v, v, 255], (y * width + x) * 4);
+    }
+  }
+  const squares = classifySquares({ width, height, data }, { size, x: 0, y: 0 });
+  assert.ok(squares.floor.every(f => f === 1), "every square is floor");
+  const walls = floorWalls(squares);
+  assert.ok(walls.some(([x1, y1, x2, y2]) => x1 === 80 && x2 === 80 && y1 === 0 && y2 === 96), "the wall line is a wall");
+  const left = floodSquares(squares.floor, squares.cols, squares.rows, { c: 1, r: 1 }, squares);
+  assert.equal(left.reduce((a, b) => a + b, 0), 5 * 6, "a pick fills only the left room");
+});

@@ -45,7 +45,8 @@ The module's version is set from the git tag when a release is published.
     lines as floor and walls the floor's edge along the grid. Click a room to wall only that room
     (shift-click adds rooms, **All floor** goes back); ctrl-click or ctrl-drag switches squares
     between floor and not floor, and those fixes are kept with the scene (**Clear fixes** forgets
-    them). **Square size** and **Floor sensitivity** tune it; small round pillars get an X.
+    them). **Square size** and **Floor sensitivity** tune it; small round pillars get an X. Thick
+    wall lines drawn between squares become walls along the grid, and faint grids are read too.
   - **Align scene grid** resizes the scene so a map square is one Foundry square and lines the
     grids up.
   - The preview zooms (scroll), pans (drag) and fits again (double-click).

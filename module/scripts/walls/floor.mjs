@@ -22,7 +22,41 @@ function lineProfiles(image) {
       }
     }
   }
-  return { cols, rows, gray };
+  return { cols, rows, gray, around };
+}
+
+/**
+ * Where along one axis (`axis` "x" or "y") the faint grid lines on the floor fall, as a phase in
+ * 0..size, or null when none show. Thick walls often run on the same spacing a few pixels off the
+ * printed grid, and they dominate the line profiles, so only light pixels (floor) are counted here:
+ * the phase where they're most often a little darker than round them is the grid's.
+ */
+export function floorPhase(gray, around, width, height, size, axis) {
+  const sorted = Float32Array.from(around).sort();
+  const light = sorted[Math.floor(sorted.length * 0.6)];
+  const bins = Math.max(4, Math.round(size * 2));
+  const sum = new Float64Array(bins), count = new Float64Array(bins);
+  const step = Math.max(1, Math.floor(Math.sqrt((width * height) / 4e6)));
+  for (let y = 0; y < height; y += axis === "x" ? step : 1) {
+    for (let x = 0; x < width; x += axis === "x" ? 1 : step) {
+      const i = y * width + x;
+      if (around[i] < light) continue;
+      const d = around[i] - gray[i];
+      if (d > 40) continue; // a wall's edge, not a grid line
+      const t = axis === "x" ? x : y;
+      const b = Math.floor((((t % size) + size) % size) / size * bins) % bins;
+      sum[b] += d;
+      count[b]++;
+    }
+  }
+  const mean = Array.from(sum, (v, b) => (count[b] ? v / count[b] : 0));
+  const smooth = mean.map((v, b) => mean[(b + bins - 1) % bins] + 2 * v + mean[(b + 1) % bins]);
+  const avg = smooth.reduce((a, b) => a + b, 0) / bins;
+  let best = 0;
+  for (let b = 1; b < bins; b++) if (smooth[b] > smooth[best]) best = b;
+  // A grid line stands out from the floor round it; flat texture gives no clear phase.
+  if (!(smooth[best] - avg > 4)) return null;
+  return ((best + 0.5) / bins) * size;
 }
 
 /** How strongly lines repeat every `p` pixels from `phase` on: the mean at those points less the mean. */
@@ -87,13 +121,15 @@ export function findPeriod(profile, { min = 5, max = 120 } = {}) {
  * found on its own and the sizes averaged when they agree), or null when no grid stands out.
  */
 export function detectGrid(image, options = {}) {
-  const { cols, rows } = lineProfiles(image);
+  const { cols, rows, gray, around } = lineProfiles(image);
   const across = findPeriod(cols, options), down = findPeriod(rows, options);
   if (!across || !down) return null;
+  const { width, height } = image;
+  // The lines on the floor place the grid; the strongest lines overall may be walls beside it.
+  const x = floorPhase(gray, around, width, height, across.size, "x") ?? across.offset;
+  const y = floorPhase(gray, around, width, height, down.size, "y") ?? down.offset;
   const close = Math.abs(across.size - down.size) / Math.min(across.size, down.size) < 0.06;
-  return close
-    ? { size: (across.size + down.size) / 2, sizeX: across.size, sizeY: down.size, x: across.offset, y: down.offset }
-    : { size: across.size, sizeX: across.size, sizeY: down.size, x: across.offset, y: down.offset };
+  return { size: close ? (across.size + down.size) / 2 : across.size, sizeX: across.size, sizeY: down.size, x, y };
 }
 
 /**
@@ -111,7 +147,7 @@ export function classifySquares(image, grid, { sensitivity = 50 } = {}) {
   const sizeX = grid.sizeX ?? grid.size, sizeY = grid.sizeY ?? grid.size;
   const x0 = ((grid.x % sizeX) + sizeX) % sizeX, y0 = ((grid.y % sizeY) + sizeY) % sizeY;
   const cols = Math.floor((width - x0) / sizeX), rows = Math.floor((height - y0) / sizeY);
-  const threshold = 4 + (100 - sensitivity) * 0.24;
+  let threshold = 4 + (100 - sensitivity) * 0.24;
   const share = 0.6;
   const at = (x, y) => gray[Math.min(height - 1, Math.max(0, Math.round(y))) * width + Math.min(width - 1, Math.max(0, Math.round(x)))];
   const side = Math.max(2, Math.round(Math.min(sizeX, sizeY) * 0.2));
@@ -134,6 +170,24 @@ export function classifySquares(image, grid, { sensitivity = 50 } = {}) {
   const sorted = [...inside].sort((a, b) => a - b);
   const lightFloor = sorted[Math.floor(sorted.length * 0.75)] ?? 0;
   const outline = lightFloor - 120;
+  // A faint grid (a few grey levels) needs a lower bar: halfway between how much darker the lines
+  // are and how much darker the floor between them is, on light floor, when that's below the bar.
+  const dip = (x, y) => Math.min(at(x - side, y), at(x + side, y)) - Math.min(at(x - 0.5, y), at(x, y), at(x + 0.5, y));
+  const onLine = [], between = [];
+  const stepY = Math.max(1, Math.floor(height / 400));
+  for (let c = 1; c < cols; c++) {
+    for (let y = 0; y < height; y += stepY) {
+      for (const [list, x] of [[onLine, x0 + c * sizeX], [between, x0 + (c - 0.5) * sizeX]]) {
+        if (Math.min(at(x - side, y), at(x + side, y)) >= lightFloor - 50) list.push(dip(x, y));
+      }
+    }
+  }
+  if (onLine.length > 50 && between.length > 50) {
+    onLine.sort((a, b) => a - b);
+    between.sort((a, b) => a - b);
+    const lines = onLine[Math.floor(onLine.length * (1 - share))], texture = between[Math.floor(between.length * 0.75)];
+    if (lines > texture) threshold = Math.min(threshold, Math.max(1.5, (lines + texture) / 2));
+  }
   // The share of an edge whose line is a grid line: `threshold` darker than both sides, not an outline.
   const vertical = (x, ya, yb) => {
     let grid = 0, n = 0;
@@ -172,7 +226,25 @@ export function classifySquares(image, grid, { sensitivity = 50 } = {}) {
     fillable[i] = inside[i] >= darkest ? 1 : 0;
     if (lined[i] && fillable[i]) floor[i] = 1;
   }
-  return { cols, rows, floor: tidyFloor(floor, cols, rows, fillable), x: x0, y: y0, sizeX, sizeY };
+  // Walls drawn as thick dark lines between squares (a maze on a grid) leave floor on both sides:
+  // an edge with a dark band across most of it, near the grid line, is a wall of its own.
+  const wallDark = lightFloor - 40;
+  const reach = Math.max(2, Math.round(Math.min(sizeX, sizeY) * 0.25));
+  const thick = Math.max(3, Math.round(Math.min(sizeX, sizeY) * 0.2));
+  const banded = (across, a0, a1, vertical) => {
+    let wall = 0, n = 0;
+    for (let t = a0 + (a1 - a0) * 0.15; t <= a1 - (a1 - a0) * 0.15; t += 1) {
+      let dark = 0;
+      for (let k = -reach; k <= reach; k++) if ((vertical ? at(across + k, t) : at(t, across + k)) < wallDark) dark++;
+      if (dark >= thick) wall++;
+      n++;
+    }
+    return n ? wall / n >= share : false;
+  };
+  const wallV = new Uint8Array(rows * (cols + 1)), wallH = new Uint8Array((rows + 1) * cols);
+  for (let r = 0; r < rows; r++) for (let c = 1; c < cols; c++) wallV[r * (cols + 1) + c] = banded(x0 + c * sizeX, y0 + r * sizeY, y0 + (r + 1) * sizeY, true) ? 1 : 0;
+  for (let r = 1; r < rows; r++) for (let c = 0; c < cols; c++) wallH[r * cols + c] = banded(y0 + r * sizeY, x0 + c * sizeX, x0 + (c + 1) * sizeX, false) ? 1 : 0;
+  return { cols, rows, floor: tidyFloor(floor, cols, rows, fillable), wallV, wallH, x: x0, y: y0, sizeX, sizeY };
 }
 
 /**
@@ -194,7 +266,7 @@ export function tidyFloor(floor, cols, rows, fillable = null) {
 }
 
 /** The floor squares joined (side by side) to the square at `start` ({c, r}), as a Uint8Array. */
-export function floodSquares(floor, cols, rows, start) {
+export function floodSquares(floor, cols, rows, start, { wallV, wallH } = {}) {
   const out = new Uint8Array(floor.length);
   const first = start.r * cols + start.c;
   if (start.c < 0 || start.r < 0 || start.c >= cols || start.r >= rows || !floor[first]) return out;
@@ -203,8 +275,10 @@ export function floodSquares(floor, cols, rows, start) {
   while (stack.length) {
     const i = stack.pop();
     const c = i % cols, r = (i - c) / cols;
-    for (const [nc, nr] of [[c - 1, r], [c + 1, r], [c, r - 1], [c, r + 1]]) {
-      if (nc < 0 || nr < 0 || nc >= cols || nr >= rows) continue;
+    // Neighbours, unless a wall line is drawn between (vertical edge left of a column, horizontal above a row).
+    const blocked = [wallV?.[r * (cols + 1) + c], wallV?.[r * (cols + 1) + c + 1], wallH?.[r * cols + c], wallH?.[(r + 1) * cols + c]];
+    for (const [k, [nc, nr]] of [[c - 1, r], [c + 1, r], [c, r - 1], [c, r + 1]].entries()) {
+      if (nc < 0 || nr < 0 || nc >= cols || nr >= rows || blocked[k]) continue;
       const j = nr * cols + nc;
       if (floor[j] && !out[j]) {
         out[j] = 1;
@@ -217,17 +291,21 @@ export function floodSquares(floor, cols, rows, start) {
 
 /**
  * Walls ([x1, y1, x2, y2] in image pixels) along every edge between a floor square and anything
- * else, the map's edge included; edges in a line are joined into one wall.
+ * else, the map's edge included, and along edges between floor squares where `classifySquares`
+ * found a wall line drawn (`wallV`, `wallH`); edges in a line are joined into one wall.
  */
 export function floorWalls(squares, floor = squares.floor) {
-  const { cols, rows, x, y, sizeX, sizeY } = squares;
+  const { cols, rows, x, y, sizeX, sizeY, wallV, wallH } = squares;
   const f = (c, r) => (c >= 0 && r >= 0 && c < cols && r < rows ? floor[r * cols + c] : 0);
+  // An edge between two floor squares with a wall line drawn along it is a wall too.
+  const lineH = (c, r) => !!wallH?.[r * cols + c] && f(c, r - 1) === 1 && f(c, r) === 1;
+  const lineV = (c, r) => !!wallV?.[r * (cols + 1) + c] && f(c - 1, r) === 1 && f(c, r) === 1;
   const walls = [];
   // Horizontal edges: the line above row r.
   for (let r = 0; r <= rows; r++) {
     let start = -1;
     for (let c = 0; c <= cols; c++) {
-      const edge = c < cols && f(c, r - 1) !== f(c, r);
+      const edge = c < cols && (f(c, r - 1) !== f(c, r) || lineH(c, r));
       if (edge && start < 0) start = c;
       if (!edge && start >= 0) {
         walls.push([x + start * sizeX, y + r * sizeY, x + c * sizeX, y + r * sizeY]);
@@ -239,7 +317,7 @@ export function floorWalls(squares, floor = squares.floor) {
   for (let c = 0; c <= cols; c++) {
     let start = -1;
     for (let r = 0; r <= rows; r++) {
-      const edge = r < rows && f(c - 1, r) !== f(c, r);
+      const edge = r < rows && (f(c - 1, r) !== f(c, r) || lineV(c, r));
       if (edge && start < 0) start = r;
       if (!edge && start >= 0) {
         walls.push([x + c * sizeX, y + start * sizeY, x + c * sizeX, y + r * sizeY]);

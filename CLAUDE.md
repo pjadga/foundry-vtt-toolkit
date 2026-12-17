@@ -150,8 +150,12 @@ narrowed by `sharpBox` to the crisp edges, so the X skips the pillar's soft shad
 Floor squares mode: `floor.mjs` (pure, tested in `tests/floor-walls.test.mjs`): `detectGrid` (column and
 row darkness profiles, `findPeriod` comb with a divisor check, so 7× the square isn't picked),
 `classifySquares` (an edge is a grid line when most of it is darker than both sides but not near
-black, which is an outline; floor = lines on ≥ 2 edges and about as light inside as typical floor;
-`tidyFloor`), `floodSquares` (room picks), `applyFixes` (GM's ctrl-click fixes, a Map of square index
+black, which is an outline; the bar drops for a faint grid, halfway between the lines' and the
+floor's darkness; floor = lines on ≥ 2 edges and about as light inside as typical floor;
+`tidyFloor`; `wallV`/`wallH` mark edges with a thick dark band, maze walls between floor squares,
+which `floorWalls` walls and `floodSquares` won't cross). `detectGrid` takes the offset from
+`floorPhase` (light pixels only), since thick walls on the same spacing sit a few px off the grid;
+`floodSquares` (room picks), `applyFixes` (GM's ctrl-click fixes, a Map of square index
 to 0/1, saved in scene flag `autoWallsFixes` with the grid's `cols x rows:size` so another grid ignores
 them), `floorWalls`, `pillarCandidates` / `pillarsOnFloor` (slow search cached, cheap filter per
 redraw), `gridFit`. The window caches the grid, classification, pillar candidates and lights by

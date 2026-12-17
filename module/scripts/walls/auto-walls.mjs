@@ -416,7 +416,7 @@ class AutoWalls extends foundry.applications.api.ApplicationV2 {
         this.base = applyFixes(s.floor, this.fixes);
         const picked = this.picks.filter(p => p.c >= 0 && p.r >= 0 && p.c < s.cols && p.r < s.rows);
         this.floor = picked.length ? picked.reduce((all, p) => {
-          const room = floodSquares(this.base, s.cols, s.rows, p);
+          const room = floodSquares(this.base, s.cols, s.rows, p, s);
           for (let i = 0; i < all.length; i++) all[i] |= room[i];
           return all;
         }, new Uint8Array(s.floor.length)) : this.base;

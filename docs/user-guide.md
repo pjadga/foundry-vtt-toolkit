@@ -301,7 +301,9 @@ yellow. Change a setting and the preview updates:
 
 **Floor squares (grid maps)** works differently: it finds the map's printed grid, counts every
 square that shows grid lines as floor (tinted blue in the preview), and runs walls round the edge of
-the floor, straight along the grid. Small round pillars standing on the floor get an X.
+the floor, straight along the grid. Walls drawn as thick lines between squares (a maze on a grid)
+become walls along that grid line too. Faint grids, a few shades darker than the floor, are read
+as well. Small round pillars standing on the floor get an X.
 
 | Floor squares | What it does |
 | --- | --- |
